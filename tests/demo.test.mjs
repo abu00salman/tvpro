@@ -1,10 +1,11 @@
-// Demo library builder: node --test tests/gateway.test.mjs tests/demo.test.mjs
+// Demo library builder, from the retired Next.js bundle kept under legacy-v1/ for rollback:
+// node --test tests/gateway.test.mjs tests/demo.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const page = readFileSync(new URL('../_next/static/chunks/app/' + /page-[a-f0-9]+\.js/.exec(html)[0], import.meta.url), 'utf8');
+const html = readFileSync(new URL('../legacy-v1/index.html', import.meta.url), 'utf8');
+const page = readFileSync(new URL('../legacy-v1/_next/static/chunks/app/' + /page-[a-f0-9]+\.js/.exec(html)[0], import.meta.url), 'utf8');
 globalThis.window = globalThis;
 globalThis.document = { readyState: 'loading' };
 globalThis.addEventListener = () => {};
