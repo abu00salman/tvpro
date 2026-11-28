@@ -97,10 +97,35 @@
     container.appendChild(section);
   }
 
+  const GRID_PAGE_SIZE = 60;
+
+  /** Renders the first page of a grid immediately, then grows it a page at a time as the
+   *  user scrolls near the bottom, instead of building every card (and proxying every
+   *  poster through a gateway) up front — real IPTV libraries commonly run into the
+   *  thousands of channels/movies, where that previously meant thousands of DOM nodes and
+   *  network requests created in one shot before anything could even paint. If
+   *  IntersectionObserver isn't available, falls back to rendering everything at once
+   *  (the previous behavior) rather than silently hiding items past the first page. */
   function grid(container, items, onOpen) {
     container.innerHTML = '';
     container.className = 'grid-posters';
-    items.forEach((item) => container.appendChild(card(item, onOpen)));
+    if (typeof IntersectionObserver !== 'function') {
+      items.forEach((item) => container.appendChild(card(item, onOpen)));
+      return;
+    }
+    let rendered = 0;
+    const sentinel = document.createElement('div');
+    sentinel.className = 'grid-posters__sentinel';
+    sentinel.setAttribute('aria-hidden', 'true');
+    function renderNextPage() {
+      const end = Math.min(rendered + GRID_PAGE_SIZE, items.length);
+      for (; rendered < end; rendered++) container.insertBefore(card(items[rendered], onOpen), sentinel);
+      if (rendered >= items.length) { observer.disconnect(); sentinel.remove(); }
+    }
+    const observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) renderNextPage(); });
+    container.appendChild(sentinel);
+    observer.observe(sentinel);
+    renderNextPage();
   }
 
   global.TvproRows = { card, row, grid, posterUrl, loadImageWithFallback };
