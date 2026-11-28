@@ -170,6 +170,57 @@
     });
   }
 
+  /** Only a .m3u8 URL is an HLS playlist. Everything else (Xtream `.ts`, M3U direct links with
+   *  no extension, a bare content-type) is the raw, continuous MPEG-TS this project's providers
+   *  actually serve — same split diag.html uses when sniffing stream bytes. Live TV never carries
+   *  a query string that could hide a different real extension, so this check stays simple. */
+  function isHlsUrl(raw) { return /\.m3u8(\?|#|$)/i.test(raw); }
+
+  function destroyEngine(ctx) {
+    if (ctx.hls) { try { ctx.hls.destroy(); } catch (_e) {} ctx.hls = null; }
+    if (ctx.mpegts) { try { ctx.mpegts.destroy(); } catch (_e) {} ctx.mpegts = null; }
+  }
+
+  /** Attaches the right playback engine and walks the gateway fallback chain (TvproGateway.routes)
+   *  on a fatal error, instead of hard-coding GATEWAYS[0] with no fallback at all. HLS keeps using
+   *  hls.js (or native HLS on Safari); raw MPEG-TS — the format this project's M3U provider actually
+   *  sends, and what iPhone/Safari has no native support for at all — goes through mpegts.js, which
+   *  since 1.8.x also drives iOS 17.1+'s ManagedMediaSource. */
+  function attachStream(els, item, ctx, raw) {
+    const routes = global.TvproGateway.routes(raw);
+    const useHls = isHlsUrl(raw);
+    let idx = 0;
+    function tryNext() {
+      destroyEngine(ctx);
+      if (idx >= routes.length) return;
+      const url = routes[idx++];
+      if (useHls && global.Hls && global.Hls.isSupported()) {
+        const hls = new global.Hls();
+        ctx.hls = hls;
+        hls.on(global.Hls.Events.MANIFEST_PARSED, (_e, data) => {
+          ctx.levels = hls.levels; ctx.audioTracks = hls.audioTracks; ctx.subtitleTracks = hls.subtitleTracks;
+          buildSettingsPanel(els.panel, item, ctx);
+        });
+        hls.on(global.Hls.Events.ERROR, (_e, data) => { if (data.fatal) tryNext(); });
+        hls.loadSource(url);
+        hls.attachMedia(els.video);
+      } else if (useHls && els.video.canPlayType('application/vnd.apple.mpegurl')) {
+        els.video.src = url;
+        els.video.addEventListener('error', tryNext, { once: true });
+      } else if (!useHls && global.mpegts && global.mpegts.isSupported()) {
+        const player = global.mpegts.createPlayer({ type: 'mpegts', isLive: true, url: url }, { enableWorker: true, liveBufferLatencyChasing: true });
+        ctx.mpegts = player;
+        player.on(global.mpegts.Events.ERROR, tryNext);
+        player.attachMediaElement(els.video);
+        player.load();
+      } else {
+        els.video.src = url;
+        els.video.addEventListener('error', tryNext, { once: true });
+      }
+    }
+    tryNext();
+  }
+
   function buildStreamUrl(item, secret) {
     // M3U-sourced items carry their own direct URL (same convention as diag.html's
     // channelUrl()) — no credentials to assemble, the URL is already playable as-is.
@@ -193,19 +244,8 @@
       els.video.removeAttribute('src');
       return;
     }
-    const proxied = global.TvproGateway.via(global.TvproGateway.GATEWAYS[0], raw);
-    if (global.Hls && global.Hls.isSupported() && /\.m3u8?$/i.test(raw)) {
-      const hls = new global.Hls();
-      ctx.hls = hls;
-      hls.on(global.Hls.Events.MANIFEST_PARSED, (_e, data) => {
-        ctx.levels = hls.levels; ctx.audioTracks = hls.audioTracks; ctx.subtitleTracks = hls.subtitleTracks;
-        buildSettingsPanel(els.panel, item, ctx);
-      });
-      hls.loadSource(proxied);
-      hls.attachMedia(els.video);
-    } else {
-      els.video.src = proxied;
-    }
+    playerEls.ctx = ctx;
+    attachStream(els, item, ctx, raw);
     els.video.play().catch(() => {});
 
     // Continue-watching: only recorded for a REAL playlist, in the exact shape the shipped
@@ -230,6 +270,7 @@
     if (!playerEls) return;
     playerEls.shell.classList.remove('open');
     playerEls.panel.classList.remove('open');
+    destroyEngine(playerEls.ctx || {});
     try { playerEls.video.pause(); playerEls.video.removeAttribute('src'); playerEls.video.load(); } catch (_e) {}
     clearTimeout(global.__tvproSleepTimer);
   }
