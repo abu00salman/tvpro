@@ -119,6 +119,8 @@
       '<div class="player-topbar">' +
       '  <button type="button" data-action="close" aria-label="Close">&#10005;</button>' +
       '  <h3 data-el="title"></h3>' +
+      '  <button type="button" data-action="pip" aria-label="Picture in Picture">&#9974;</button>' +
+      '  <button type="button" data-action="fullscreen" aria-label="Fullscreen">&#9974;&#8203;</button>' +
       '  <button type="button" data-action="settings" aria-label="Settings">&#9881;</button>' +
       '</div>' +
       '<video playsinline></video>' +
@@ -127,8 +129,30 @@
     const video = shell.querySelector('video');
     const panel = shell.querySelector('[data-el="panel"]');
     const titleEl = shell.querySelector('[data-el="title"]');
+    const pipBtn = shell.querySelector('[data-action="pip"]');
+    const fsBtn = shell.querySelector('[data-action="fullscreen"]');
     shell.querySelector('[data-action="close"]').addEventListener('click', () => closePlayer());
     shell.querySelector('[data-action="settings"]').addEventListener('click', () => panel.classList.toggle('open'));
+    // Only shown when the browser actually supports it (Safari/iOS has pictureInPictureEnabled
+    // but needs webkitSetPresentationMode on some versions; both are checked, never assumed).
+    if (!(document.pictureInPictureEnabled || (video.webkitSupportsPresentationMode && video.webkitSetPresentationMode))) {
+      pipBtn.remove();
+    } else {
+      pipBtn.addEventListener('click', async () => {
+        try {
+          if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
+          else if (video.webkitSetPresentationMode) { video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); }
+          else { await video.requestPictureInPicture(); }
+        } catch (_e) { /* user gesture/availability races — no PiP is a no-op, not an error screen */ }
+      });
+    }
+    fsBtn.addEventListener('click', () => {
+      try {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (shell.requestFullscreen) shell.requestFullscreen();
+        else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); // iPhone Safari: only the <video> itself can go fullscreen
+      } catch (_e) {}
+    });
     playerEls = { shell, video, panel, titleEl };
     return playerEls;
   }
@@ -177,6 +201,7 @@
   function isHlsUrl(raw) { return /\.m3u8(\?|#|$)/i.test(raw); }
 
   function destroyEngine(ctx) {
+    if (ctx.cancelStallWatch) { ctx.cancelStallWatch(); }
     if (ctx.hls) { try { ctx.hls.destroy(); } catch (_e) {} ctx.hls = null; }
     if (ctx.mpegts) { try { ctx.mpegts.destroy(); } catch (_e) {} ctx.mpegts = null; }
   }
@@ -186,11 +211,39 @@
    *  hls.js (or native HLS on Safari); raw MPEG-TS — the format this project's M3U provider actually
    *  sends, and what iPhone/Safari has no native support for at all — goes through mpegts.js, which
    *  since 1.8.x also drives iOS 17.1+'s ManagedMediaSource. */
+  const STALL_TIMEOUT_MS = 15000;
+
   function attachStream(els, item, ctx, raw) {
     const routes = global.TvproGateway.routes(raw);
     const useHls = isHlsUrl(raw);
     let idx = 0;
+    let stallTimer = null;
+    function clearStallWatch() { clearTimeout(stallTimer); stallTimer = null; }
+    // Automatic reconnection: a live stream that stops delivering data (dead gateway mid-play,
+    // provider hiccup) fires 'waiting' with no corresponding 'playing'/'timeupdate' — neither
+    // hls.js nor mpegts.js necessarily raises a fatal error for that, so without this the
+    // player just sits on a frozen frame forever. Reuses tryNext()'s own gateway rotation
+    // rather than only retrying the same, already-stuck gateway.
+    function armStallWatch() {
+      clearStallWatch();
+      stallTimer = setTimeout(() => tryNext(), STALL_TIMEOUT_MS);
+    }
+    // The <video> element is reused across channel switches (ensurePlayerShell caches it), so
+    // any stall-watch listeners from a PREVIOUS attachStream() call must be removed first —
+    // otherwise every channel switch piles on another set, each still holding the previous
+    // channel's (by-then-stale) tryNext/routes closure.
+    if (els._stallHandlers) {
+      els.video.removeEventListener('waiting', els._stallHandlers.waiting);
+      els.video.removeEventListener('playing', els._stallHandlers.playing);
+      els.video.removeEventListener('timeupdate', els._stallHandlers.timeupdate);
+    }
+    els._stallHandlers = { waiting: armStallWatch, playing: clearStallWatch, timeupdate: clearStallWatch };
+    ctx.cancelStallWatch = clearStallWatch;
+    els.video.addEventListener('waiting', armStallWatch);
+    els.video.addEventListener('playing', clearStallWatch);
+    els.video.addEventListener('timeupdate', clearStallWatch);
     function tryNext() {
+      clearStallWatch();
       destroyEngine(ctx);
       if (idx >= routes.length) return;
       const url = routes[idx++];
