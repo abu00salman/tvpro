@@ -15,6 +15,24 @@
     return global.TvproGateway ? global.TvproGateway.via(global.TvproGateway.GATEWAYS[0], item.logo) : item.logo;
   }
 
+  /** Walks the SAME gateway fallback chain the player uses (TvproGateway.routes) before
+   *  giving up on a poster/logo/backdrop — previously every image hit GATEWAYS[0] once and,
+   *  on any failure (that gateway down, hotlink check failing for just that host), went
+   *  straight to the placeholder even when a later gateway would have served it fine. A
+   *  non-absolute/local `rawUrl` (demo items, or a value that isn't a URL at all) is tried
+   *  as-is with no proxying, matching posterUrl()'s own behavior above. */
+  function loadImageWithFallback(img, rawUrl, onFail) {
+    if (!rawUrl) { onFail(); return; }
+    const routes = /^https?:\/\//i.test(rawUrl) && global.TvproGateway ? global.TvproGateway.routes(rawUrl) : [rawUrl];
+    let idx = 0;
+    function tryNext() {
+      if (idx >= routes.length) { onFail(); return; }
+      img.src = routes[idx++];
+    }
+    img.addEventListener('error', tryNext);
+    tryNext();
+  }
+
   function card(item, onOpen, opts) {
     opts = opts || {};
     const btn = document.createElement('button');
@@ -25,7 +43,6 @@
     const poster = document.createElement('span');
     poster.className = 'card__poster';
     poster.style.setProperty('--h', item.hue != null ? item.hue : 215);
-    const src = posterUrl(item);
     function showFallback() {
       poster.innerHTML = '';
       poster.setAttribute('data-fallback', '1');
@@ -33,14 +50,11 @@
       span.textContent = item.name;
       poster.appendChild(span);
     }
-    if (src) {
+    if (item.logo) {
       const img = document.createElement('img');
-      img.src = src; img.alt = ''; img.loading = 'lazy';
-      // A real poster/logo is proxied through a gateway that isn't guaranteed reachable (see
-      // posterUrl() above); fall back to the same name-on-gradient placeholder demo items use
-      // rather than leaving a broken-image icon.
-      img.addEventListener('error', showFallback, { once: true });
+      img.alt = ''; img.loading = 'lazy';
       poster.appendChild(img);
+      loadImageWithFallback(img, item.logo, showFallback);
     } else {
       showFallback();
     }
@@ -89,5 +103,5 @@
     items.forEach((item) => container.appendChild(card(item, onOpen)));
   }
 
-  global.TvproRows = { card, row, grid, posterUrl };
+  global.TvproRows = { card, row, grid, posterUrl, loadImageWithFallback };
 })(window);

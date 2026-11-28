@@ -19,15 +19,15 @@
       fallback.setAttribute('data-fallback', '1');
       slide.appendChild(fallback);
     }
-    const src = global.TvproRows ? global.TvproRows.posterUrl(item) : item.logo;
-    if (src) {
+    if (item.logo) {
       const img = document.createElement('img');
       img.className = 'hero-slide__media';
-      img.src = src; img.alt = ''; img.setAttribute('aria-hidden', 'true'); img.draggable = false;
-      // Same reasoning as rows.js's card(): a real backdrop is proxied and not guaranteed
-      // reachable, so fall back to the gradient panel instead of a broken-image icon.
-      img.addEventListener('error', () => { img.remove(); appendFallback(); }, { once: true });
+      img.alt = ''; img.setAttribute('aria-hidden', 'true'); img.draggable = false;
       slide.appendChild(img);
+      // Walks every configured gateway (TvproRows.loadImageWithFallback), not just the first
+      // one, before giving up to the gradient panel.
+      if (global.TvproRows) global.TvproRows.loadImageWithFallback(img, item.logo, () => { img.remove(); appendFallback(); });
+      else { img.src = item.logo; img.addEventListener('error', () => { img.remove(); appendFallback(); }, { once: true }); }
     } else {
       appendFallback();
     }
