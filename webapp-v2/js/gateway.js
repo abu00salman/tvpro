@@ -10,10 +10,12 @@
   'use strict';
 
   const GATEWAYS = [
+    // tvpro-gateway.rmz.deno.net is confirmed permanently dead (503) — kept last, not removed,
+    // so a future revival still works without code changes. See PR #51.
     'https://great-fox-5853.abu00salmanr.deno.net',
-    'https://tvpro-gateway.rmz.deno.net',
     'https://gateway.tv-pro.app',
     'https://tvpro-gateway.abu00salman-r.workers.dev',
+    'https://tvpro-gateway.rmz.deno.net',
   ];
 
   function via(gateway, url) {
