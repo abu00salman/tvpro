@@ -28,6 +28,21 @@
   'use strict';
 
   function truncate(s, n) { return (s || '').length > n ? s.slice(0, n) : (s || ''); }
+
+  /** Dedup key for a movie title: strips the bracketed/parenthesized quality, language and
+   *  source tags real M3U playlists commonly repeat a title under ("Movie Name [HD]", "Movie
+   *  Name (FHD)", "Movie Name [AR]", "Movie Name - 4K") and collapses whitespace/case, so
+   *  "Movie Name [HD]" and "Movie Name [FHD]" collide to the same key even though their raw
+   *  names differ. The item's own displayed `name` is never rewritten by this — only used to
+   *  decide which entries are the same title for dedup. */
+  function titleDedupKey(name) {
+    return (name || '')
+      .replace(/[\[(][^\])]*[\])]/g, ' ')
+      .replace(/[\s._-]+(hd|fhd|uhd|sd|4k|2k|1080p|720p|480p)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
   function resolveUrl(u, origin) {
     if (!u) return undefined;
     try { return new URL(u, origin).toString(); } catch (_e) { return u; }
@@ -121,6 +136,8 @@
     const lines = text.split(/\r?\n/);
     const channels = [];
     const movies = [];
+    const seenMovieKeys = new Set(); // dedup: same title under different quality/language tags
+    const seenChannelKeys = new Set(); // dedup: the exact same name+url repeated in the playlist
     const seriesMap = new Map(); // series name -> { name, group, logo, seasonsMap: Map(season -> episodes[]) }
     let pending = null;
     let n = 0, mN = 0;
@@ -143,11 +160,19 @@
           if (!s.seasonsMap.has(ep.season)) s.seasonsMap.set(ep.season, []);
           s.seasonsMap.get(ep.season).push({ season: ep.season, number: ep.episode, title: ep.rest || ('Episode ' + ep.episode), url: line });
         } else if (isVodFile) {
-          mN += 1;
-          movies.push({ kind: 'movie', id: 'm3u:m:' + mN, name: pending.name || 'Movie ' + mN, group: pending.group || '', logo: pending.logo, rating: null, addedAt: Date.now() - mN, url: line });
+          const key = titleDedupKey(pending.name);
+          if (!key || !seenMovieKeys.has(key)) {
+            if (key) seenMovieKeys.add(key);
+            mN += 1;
+            movies.push({ kind: 'movie', id: 'm3u:m:' + mN, name: pending.name || 'Movie ' + mN, group: pending.group || '', logo: pending.logo, rating: null, addedAt: Date.now() - mN, url: line });
+          }
         } else {
-          n += 1;
-          channels.push({ kind: 'channel', id: 'm3u:c:' + n, name: pending.name || 'Channel ' + n, group: pending.group || '', logo: pending.logo, number: pending.number || n, url: line });
+          const key = (pending.name || '').trim().toLowerCase() + '|' + line;
+          if (!seenChannelKeys.has(key)) {
+            seenChannelKeys.add(key);
+            n += 1;
+            channels.push({ kind: 'channel', id: 'm3u:c:' + n, name: pending.name || 'Channel ' + n, group: pending.group || '', logo: pending.logo, number: pending.number || n, url: line });
+          }
         }
         pending = null;
       }
@@ -161,5 +186,5 @@
     return { channels, movies, series };
   }
 
-  global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, truncate, resolveUrl };
+  global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, truncate, resolveUrl, titleDedupKey };
 })(window);
