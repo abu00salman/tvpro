@@ -56,6 +56,11 @@
 <script src="js/app.js"></script>
 <script>
 (async function () {
+  const heroEl = document.getElementById('heroSlider');
+  const rowsEl = document.getElementById('rows');
+  heroEl.classList.add('hero-skeleton', 'skeleton');
+  TvproRows.skeletonRows(rowsEl, 4);
+
   const library = await TvproApp.getLibrary();
   TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
 
@@ -65,9 +70,10 @@
   const heroItems = library.source === 'demo'
     ? TvproDemo.heroItems()
     : [...library.movies.slice(0, 4), ...library.series.slice(0, 3)];
-  TvproHero.createHeroSlider(document.getElementById('heroSlider'), heroItems, play, open);
+  heroEl.classList.remove('hero-skeleton', 'skeleton');
+  TvproHero.createHeroSlider(heroEl, heroItems, play, open);
 
-  const rowsEl = document.getElementById('rows');
+  rowsEl.innerHTML = '';
   const liveNow = library.channels.filter((c) => c.live !== false).slice(0, 12);
 
   // Continue watching: real history entries resolved back to real items, newest first.

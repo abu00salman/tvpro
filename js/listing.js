@@ -12,6 +12,8 @@
 
   function initListing(type, titleKey) {
     document.addEventListener('DOMContentLoaded', async () => {
+      TvproRows.skeletonGrid(document.getElementById('grid'), type === 'channels' ? 24 : 18);
+
       const library = await TvproApp.getLibrary();
       TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
       const all = (library[type] || []).slice();
