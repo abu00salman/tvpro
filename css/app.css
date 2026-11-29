@@ -252,6 +252,35 @@ html[dir="rtl"] .settings-panel { transform: translateX(-100%); }
 .title-demo-note { font-size: .75rem; color: rgba(255,255,255,.6); }
 .title-back { position: absolute; top: 1rem; inset-inline-start: 1rem; z-index: 3; }
 
+/* ---- Title/detail page on phones: a full-bleed vertical poster with text flowing below it
+   (Netflix-style), instead of the landscape backdrop-with-overlaid-text layout kept for
+   tablet/desktop above. Same markup from title.js, restyled purely with CSS. */
+@media (max-width: 767px) {
+  .title-hero { background: transparent; min-height: 0; border-radius: 0; margin-inline: -1.25rem; box-shadow: none; }
+  .title-hero::after { display: none; }
+  .title-hero__media { position: static; width: 100%; height: auto; aspect-ratio: 2/3; display: block; }
+  .title-hero__body { position: static; min-height: 0; padding: 1.25rem; gap: .625rem; }
+  .title-hero__title { color: rgb(var(--fg)); text-shadow: none; font-size: 1.5rem; text-align: center; }
+  .title-hero__meta { color: rgb(var(--muted)); justify-content: center; }
+  .title-hero__meta > span { background: rgb(var(--fg) / .07); color: rgb(var(--fg)); backdrop-filter: none; }
+  .title-hero__plot { color: rgb(var(--muted)); }
+  /* Netflix-style reading order on phones: title, tags, Play, then the synopsis — the DOM
+     order (title.js puts the synopsis before the actions row for the desktop overlay layout,
+     where it reads fine bottom-anchored) is reordered here rather than duplicated in JS. */
+  .title-hero__title { order: 1; }
+  .title-hero__meta { order: 2; }
+  .title-hero__actions { order: 3; flex-direction: column; align-items: stretch; margin-top: .375rem; }
+  .title-hero__plot { order: 4; }
+  .title-demo-note { order: 5; }
+  .title-hero__actions .hero-play { width: 100%; justify-content: center; background: rgb(var(--accent)); color: #fff; }
+  .title-hero__actions .hero-play:hover { background: rgb(var(--accent)); filter: brightness(1.08); }
+  .title-hero__actions .title-fav { align-self: center; background: transparent; border: 0; color: rgb(var(--muted)); backdrop-filter: none; }
+  .title-hero__actions .title-fav:hover { background: rgb(var(--fg) / .06); }
+  .title-hero__actions .title-fav[aria-pressed="true"] { color: rgb(var(--live)); }
+  .title-back { background: rgb(var(--surface) / .85) !important; color: rgb(var(--fg)) !important; }
+  .title-demo-note { text-align: center; color: rgb(var(--muted)); }
+}
+
 .season-block { margin-bottom: 1.5rem; }
 .season-block h3 { font-size: 1.0625rem; font-weight: 700; margin: 0 0 .75rem; }
 .episode-row { display: flex; align-items: center; gap: 1rem; padding: .75rem; border-radius: 14px; cursor: pointer; border: 0; background: transparent; width: 100%; text-align: start; color: inherit; }
