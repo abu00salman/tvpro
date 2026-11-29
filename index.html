@@ -86,7 +86,7 @@
     .slice(0, 14);
 
   TvproRows.row(rowsEl, 'home.continue', continueItems, open, { wide: true });
-  TvproRows.row(rowsEl, 'home.live_now', liveNow, open, { wide: true });
+  TvproRows.row(rowsEl, 'home.live_now', liveNow, open, { channel: true });
   TvproRows.row(rowsEl, 'nav.favorites', favoriteItems, open);
   TvproRows.row(rowsEl, 'home.recent_added', [...library.movies].slice(0, 14), open);
   TvproRows.row(rowsEl, 'nav.series', [...library.series].slice(0, 14), open);
