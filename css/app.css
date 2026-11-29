@@ -223,6 +223,7 @@ main section > h2 { font-size: 1.375rem; font-weight: 700; margin: 0 0 1rem; }
 .player-topbar h3 { margin: 0; color: #fff; font-size: 1rem; font-weight: 600; flex: 1; }
 .player-topbar button { background: transparent; border: 0; color: #fff; cursor: pointer; width: 2.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center; border-radius: 999px; }
 .player-topbar button:hover { background: rgba(255,255,255,.14); }
+.player-topbar .player-chbtn { font-size: .8125rem; flex-shrink: 0; }
 .settings-panel { position: absolute; inset-inline-end: 0; top: 0; bottom: 0; width: 20rem; max-width: 86vw; background: rgba(20,20,24,.92); backdrop-filter: blur(20px); color: #fff; transform: translateX(100%); transition: transform .25s var(--ease); z-index: 3; padding: 1.25rem; overflow-y: auto; }
 html[dir="rtl"] .settings-panel { transform: translateX(-100%); }
 .settings-panel.open, html[dir="rtl"] .settings-panel.open { transform: translateX(0); }

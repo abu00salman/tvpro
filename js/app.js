@@ -118,9 +118,11 @@
     shell.innerHTML =
       '<div class="player-topbar">' +
       '  <button type="button" data-action="close" aria-label="Close">&#10005;</button>' +
+      '  <button type="button" class="player-chbtn" data-action="prevch" aria-label="Previous channel" style="display:none"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M15 5l-7 7 7 7z"/></svg></button>' +
       '  <h3 data-el="title"></h3>' +
-      '  <button type="button" data-action="pip" aria-label="Picture in Picture">&#9974;</button>' +
-      '  <button type="button" data-action="fullscreen" aria-label="Fullscreen">&#9974;&#8203;</button>' +
+      '  <button type="button" class="player-chbtn" data-action="nextch" aria-label="Next channel" style="display:none"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M9 5l7 7-7 7z"/></svg></button>' +
+      '  <button type="button" data-action="pip" aria-label="Picture in Picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="14" rx="1.5"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor"/></svg></button>' +
+      '  <button type="button" data-action="fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg></button>' +
       '  <button type="button" data-action="settings" aria-label="Settings">&#9881;</button>' +
       '</div>' +
       '<video playsinline></video>' +
@@ -131,6 +133,8 @@
     const titleEl = shell.querySelector('[data-el="title"]');
     const pipBtn = shell.querySelector('[data-action="pip"]');
     const fsBtn = shell.querySelector('[data-action="fullscreen"]');
+    const prevChBtn = shell.querySelector('[data-action="prevch"]');
+    const nextChBtn = shell.querySelector('[data-action="nextch"]');
     shell.querySelector('[data-action="close"]').addEventListener('click', () => closePlayer());
     shell.querySelector('[data-action="settings"]').addEventListener('click', () => panel.classList.toggle('open'));
     // Only shown when the browser actually supports it (Safari/iOS has pictureInPictureEnabled
@@ -153,7 +157,7 @@
         else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); // iPhone Safari: only the <video> itself can go fullscreen
       } catch (_e) {}
     });
-    playerEls = { shell, video, panel, titleEl };
+    playerEls = { shell, video, panel, titleEl, prevChBtn, nextChBtn };
     return playerEls;
   }
 
@@ -283,10 +287,33 @@
     return origin + '/' + item.xt.kind + '/' + encodeURIComponent(secret.username) + '/' + encodeURIComponent(secret.password) + '/' + item.xt.id + '.' + item.xt.ext;
   }
 
+  /** Previous/next channel controls (TiviMate-style channel surfing): only shown while the
+   *  thing currently open is a live channel, cycling through the same number-sorted channel
+   *  list the Live TV/EPG pages already use. Re-wired on every openPlayer() call (not once in
+   *  ensurePlayerShell) since the "next" item depends on which channel is open now. */
+  function wireChannelNav(els, item, library) {
+    const list = item.kind === 'channel' && library && library.channels && library.channels.length
+      ? library.channels.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0))
+      : null;
+    const index = list ? list.findIndex((c) => c.id === item.id) : -1;
+    if (!list || index === -1 || list.length < 2) {
+      els.prevChBtn.style.display = 'none';
+      els.nextChBtn.style.display = 'none';
+      els.prevChBtn.onclick = null;
+      els.nextChBtn.onclick = null;
+      return;
+    }
+    els.prevChBtn.style.display = '';
+    els.nextChBtn.style.display = '';
+    els.prevChBtn.onclick = () => openPlayer(list[(index - 1 + list.length) % list.length], library);
+    els.nextChBtn.onclick = () => openPlayer(list[(index + 1) % list.length], library);
+  }
+
   async function openPlayer(item, library) {
     const els = ensurePlayerShell();
     els.shell.classList.add('open');
-    els.titleEl.textContent = item.name;
+    els.titleEl.textContent = item.kind === 'channel' && item.number != null ? '#' + item.number + ' ' + item.name : item.name;
+    wireChannelNav(els, item, library);
     const ctx = {};
     buildSettingsPanel(els.panel, item, ctx);
     els.panel.classList.remove('open');
