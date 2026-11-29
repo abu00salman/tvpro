@@ -260,24 +260,79 @@ html[dir="rtl"] .settings-panel { transform: translateX(-100%); }
 .episode-row__title { font-weight: 600; font-size: .9375rem; }
 .episode-row__meta { font-size: .8125rem; color: rgb(var(--muted)); }
 
-/* ---- EPG / TV guide ---- */
-.epg-list { display: flex; flex-direction: column; gap: .625rem; }
-.epg-row { background: rgb(var(--surface)); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; box-shadow: var(--shadow); }
-.epg-row__head { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .5rem; }
-.epg-row__name { font-weight: 700; font-size: .9375rem; }
-.epg-row__num { color: rgb(var(--muted)); font-size: .75rem; }
-.epg-now { font-size: .875rem; margin-bottom: .375rem; }
-.epg-bar { height: 4px; border-radius: 999px; background: rgb(var(--fg) / .1); overflow: hidden; margin: .375rem 0; }
-.epg-bar > i { display: block; height: 100%; background: rgb(var(--accent)); }
-.epg-times { font-size: .75rem; color: rgb(var(--muted)); direction: ltr; unicode-bidi: plaintext; display: inline-block; }
-.epg-next { font-size: .8125rem; color: rgb(var(--muted)); margin-top: .25rem; }
-.epg-more-btn { margin-top: .625rem; height: 2rem; padding-inline: .875rem; border-radius: 999px; border: 0; background: rgb(var(--fg) / .07); font-size: .8125rem; font-weight: 600; cursor: pointer; }
-.epg-day-list { margin-top: .625rem; border-top: 1px solid var(--line); padding-top: .625rem; display: none; }
-.epg-day-list.open { display: block; }
-.epg-day-item { display: flex; gap: .625rem; font-size: .8125rem; padding: .25rem 0; border-bottom: 1px solid var(--line); }
-.epg-day-item:last-child { border-bottom: 0; }
-.epg-day-item .t { color: rgb(var(--muted)); min-width: 3rem; direction: ltr; unicode-bidi: plaintext; }
-.epg-day-item.live .t { color: rgb(var(--accent)); font-weight: 700; }
+/* ---- EPG / TV guide: TiviMate-style horizontal timeline grid ---- */
+.epg-preview { display: flex; align-items: center; gap: 1rem; background: rgb(var(--surface)); border: 1px solid var(--line); border-radius: 16px; padding: 1rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
+.epg-preview__logo { width: 4.5rem; height: 2.75rem; border-radius: 8px; background: rgb(var(--raised)); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+.epg-preview__logo img { width: 100%; height: 100%; object-fit: contain; }
+.epg-preview__body { flex: 1; min-width: 0; }
+.epg-preview__title { font-weight: 700; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.epg-preview__meta { font-size: .8125rem; color: rgb(var(--muted)); direction: ltr; unicode-bidi: plaintext; }
+html[dir="rtl"] .epg-preview__meta { text-align: end; }
+.epg-preview__desc { font-size: .8125rem; color: rgb(var(--muted)); margin-top: .25rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.epg-preview .btn-primary { flex-shrink: 0; }
+
+.epg-sidebar-mobile { display: flex; gap: .5rem; overflow-x: auto; margin-bottom: 1rem; scrollbar-width: none; }
+.epg-sidebar-mobile::-webkit-scrollbar { display: none; }
+.epg-sidebar-mobile button { white-space: nowrap; height: 2.25rem; padding-inline: 1.125rem; border-radius: 999px; border: 0; background: rgb(var(--fg) / .07); font-weight: 600; font-size: .8125rem; color: rgb(var(--fg)); cursor: pointer; }
+.epg-sidebar-mobile button[aria-current="true"] { background: rgb(var(--fg)); color: rgb(var(--base)); }
+@media (min-width: 1024px) { .epg-sidebar-mobile { display: none; } }
+
+.epg-toolbar { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.epg-timenav { display: flex; gap: .375rem; margin-inline-start: auto; }
+.epg-timenav button { height: 2.25rem; padding-inline: .875rem; border-radius: 999px; border: 0; background: rgb(var(--fg) / .07); font-weight: 600; font-size: .8125rem; color: rgb(var(--fg)); cursor: pointer; }
+.epg-timenav button:hover, .epg-sidebar-mobile button:hover { background: rgb(var(--fg) / .12); }
+
+.epg-shell { display: flex; align-items: flex-start; gap: 1.25rem; }
+.epg-sidebar { display: none; }
+@media (min-width: 1024px) {
+  .epg-sidebar {
+    display: flex; flex-direction: column; gap: .125rem; width: 12.5rem; flex-shrink: 0;
+    position: sticky; top: calc(var(--header-h) + 1.25rem); max-height: calc(100vh - var(--header-h) - 2rem); overflow-y: auto;
+  }
+  .epg-sidebar button { text-align: start; padding: .5rem .75rem; border-radius: 10px; border: 0; background: transparent; font-size: .875rem; font-weight: 600; color: rgb(var(--muted)); cursor: pointer; }
+  .epg-sidebar button:hover { background: rgb(var(--fg) / .06); }
+  .epg-sidebar button[aria-current="true"] { background: rgb(var(--fg) / .08); color: rgb(var(--fg)); }
+}
+
+.epg-grid-wrap { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 16px; overflow: auto; max-height: calc(100vh - 17rem); background: rgb(var(--surface)); box-shadow: var(--shadow); direction: ltr; }
+/* The timeline itself is always laid out left-to-right (earliest time on the left), like a
+   clock face, regardless of the page's own RTL/LTR direction — the same convention this
+   stylesheet already uses for time ranges elsewhere (.epg-times, title-hero meta). Program
+   blocks are positioned with physical `left` math in guide.js, so the ticks/channel column
+   must use the same fixed physical direction instead of flexbox's direction-aware start/end,
+   or an RTL page would flip the header one way and leave the absolutely-positioned program
+   blocks the other way, misaligning every column. */
+.epg-grid { display: flex; flex-direction: column; width: max-content; min-width: 100%; direction: ltr; }
+.epg-grid__row, .epg-grid__header { direction: ltr; }
+.epg-channel-cell, .epg-prog { direction: rtl; }
+html[dir="ltr"] .epg-channel-cell, html[dir="ltr"] .epg-prog { direction: ltr; }
+.epg-grid__header, .epg-grid__row { display: flex; }
+.epg-grid__header { position: sticky; top: 0; z-index: 3; background: rgb(var(--surface)); border-bottom: 1px solid var(--line); }
+.epg-grid__channelspacer { width: 11rem; flex-shrink: 0; position: sticky; inset-inline-start: 0; z-index: 2; background: rgb(var(--surface)); border-inline-end: 1px solid var(--line); }
+@media (max-width: 640px) { .epg-grid__channelspacer, .epg-channel-cell { width: 7.5rem; } .epg-channel-cell__name { font-size: .75rem; } }
+.epg-timeline__header { display: flex; }
+.epg-timeline__header span { flex-shrink: 0; display: flex; align-items: center; padding-inline: .5rem; font-size: .75rem; color: rgb(var(--muted)); border-inline-start: 1px solid var(--line); direction: ltr; unicode-bidi: plaintext; height: 2.25rem; }
+.epg-grid__row { border-bottom: 1px solid var(--line); }
+.epg-grid__row:last-child { border-bottom: 0; }
+.epg-channel-cell {
+  width: 11rem; flex-shrink: 0; position: sticky; inset-inline-start: 0; z-index: 1; background: rgb(var(--surface));
+  border-inline-end: 1px solid var(--line); display: flex; align-items: center; gap: .625rem; padding-inline: .75rem;
+  height: var(--epg-row-h, 3.75rem); border: 0; cursor: pointer; color: inherit; text-align: start;
+}
+.epg-channel-cell:hover, .epg-channel-cell[aria-current="true"] { background: rgb(var(--fg) / .06); }
+.epg-channel-cell__logo { width: 2.25rem; height: 2.25rem; border-radius: 6px; background: rgb(var(--raised)); display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; }
+.epg-channel-cell__logo img { width: 100%; height: 100%; object-fit: contain; }
+.epg-channel-cell__name { font-size: .8125rem; font-weight: 600; }
+.epg-channel-cell__num { font-size: .6875rem; color: rgb(var(--muted)); }
+.epg-timeline-cell { position: relative; height: var(--epg-row-h, 3.75rem); }
+.epg-prog {
+  position: absolute; top: .375rem; bottom: .375rem; border-radius: 8px; border: 1px solid var(--line); background: rgb(var(--fg) / .05);
+  padding: .3rem .55rem; overflow: hidden; cursor: pointer; text-align: start; color: inherit; display: flex; flex-direction: column; justify-content: center; gap: .125rem;
+}
+.epg-prog:hover { background: rgb(var(--fg) / .09); }
+.epg-prog[aria-current="true"] { background: rgb(var(--accent) / .14); border-color: rgb(var(--accent)); }
+.epg-prog__title { font-weight: 600; font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.epg-prog__time { font-size: .6875rem; color: rgb(var(--muted)); direction: ltr; unicode-bidi: plaintext; }
 
 /* ---- Settings / add playlist form ---- */
 .settings-form { max-width: 32rem; display: flex; flex-direction: column; gap: 1rem; margin-top: 1rem; }
