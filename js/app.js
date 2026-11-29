@@ -51,9 +51,11 @@
     try {
       const result = await global.TvproStorage.loadActiveLibrary();
       if (result.ok) {
+        const playlistId = result.playlist && result.playlist.id;
+        const hiddenChannels = playlistId ? await global.TvproStorage.getHiddenChannels(playlistId) : {};
         return {
           source: 'real',
-          playlistId: result.playlist && result.playlist.id,
+          playlistId,
           secret: result.secret,
           channels: result.channels,
           movies: result.movies,
@@ -61,11 +63,12 @@
           anime: [], // the real schema has no separate anime bucket yet; items live inside movies/series groups
           favorites: result.favorites,
           history: result.history,
+          hiddenChannels,
         };
       }
     } catch (_e) { /* fall through to demo */ }
     const d = global.TvproDemo;
-    return { source: 'demo', playlistId: null, secret: null, channels: d.channels, movies: d.movies, series: d.series, anime: d.anime, favorites: {}, history: {} };
+    return { source: 'demo', playlistId: null, secret: null, channels: d.channels, movies: d.movies, series: d.series, anime: d.anime, favorites: {}, history: {}, hiddenChannels: {} };
   }
 
   function renderDemoBanner(root, source) {
@@ -108,6 +111,21 @@
     return library.favorites;
   }
   function isFavorite(item, library) { return !!(library.favorites && library.favorites[item.kind[0] + ':' + item.id]); }
+
+  /** Hides/unhides one channel from the Live TV grid. Same real-vs-demo split as
+   *  toggleFavorite(): persisted for a real playlist, in-memory only (never written anywhere)
+   *  for demo data. */
+  async function toggleHiddenChannel(item, library) {
+    if (library.source === 'real' && library.playlistId) {
+      library.hiddenChannels = await global.TvproStorage.toggleHiddenChannel(library.playlistId, item.id, library.hiddenChannels);
+    } else {
+      const next = { ...library.hiddenChannels };
+      if (next[item.id]) delete next[item.id]; else next[item.id] = true;
+      library.hiddenChannels = next;
+    }
+    return library.hiddenChannels;
+  }
+  function isHiddenChannel(item, library) { return !!(library.hiddenChannels && library.hiddenChannels[item.id]); }
 
   // ---- Player chrome + settings panel ----
   let playerEls = null;
@@ -361,5 +379,5 @@
     markActiveNav();
   });
 
-  global.TvproApp = { getLibrary, renderDemoBanner, resolveItem, openItem, openPlayer, closePlayer, toggleFavorite, isFavorite };
+  global.TvproApp = { getLibrary, renderDemoBanner, resolveItem, openItem, openPlayer, closePlayer, toggleFavorite, isFavorite, toggleHiddenChannel, isHiddenChannel };
 })(window);

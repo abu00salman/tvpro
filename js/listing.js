@@ -44,17 +44,48 @@
       const gridEl = document.getElementById('grid');
       const emptyEl = document.getElementById('emptyState');
 
+      // Live TV only: lets the user hide dead/unwanted channels out of the grid, and switch
+      // to a separate view listing only what's hidden to bring one back. Never applies to
+      // movies/series/anime, which have no such concept.
+      let showingHidden = false;
+      let hiddenToggleBtn = null;
+      if (type === 'channels') {
+        hiddenToggleBtn = document.createElement('button');
+        hiddenToggleBtn.type = 'button';
+        hiddenToggleBtn.className = 'filter-select';
+        hiddenToggleBtn.addEventListener('click', () => { showingHidden = !showingHidden; apply(); });
+        bar.appendChild(hiddenToggleBtn);
+      }
+
+      function updateHiddenToggleLabel() {
+        if (!hiddenToggleBtn) return;
+        const hiddenCount = Object.keys(library.hiddenChannels || {}).length;
+        hiddenToggleBtn.textContent = showingHidden
+          ? TvproI18n.t('live.back_to_channels')
+          : TvproI18n.t('live.show_hidden') + (hiddenCount ? ' (' + hiddenCount + ')' : '');
+        hiddenToggleBtn.style.display = showingHidden || hiddenCount ? '' : 'none';
+      }
+
       function apply() {
         let items = all;
         if (genreSel && genreSel.value) items = items.filter((i) => i[genreField] === genreSel.value);
         if (yearSel && yearSel.value) items = items.filter((i) => String(i.year) === yearSel.value);
         if (platformSel && platformSel.value) items = items.filter((i) => i.platform === platformSel.value);
         items = items.slice().sort((a, b) => sortSel.value === 'az' ? a.name.localeCompare(b.name) : (b.addedAt || 0) - (a.addedAt || 0));
-        if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; return; }
+        if (type === 'channels') {
+          updateHiddenToggleLabel();
+          const hidden = library.hiddenChannels || {};
+          items = items.filter((i) => showingHidden ? !!hidden[i.id] : !hidden[i.id]);
+        }
+        if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; emptyEl.textContent = (type === 'channels' && showingHidden) ? TvproI18n.t('live.no_hidden') : TvproI18n.t('search.empty'); return; }
         emptyEl.style.display = 'none';
         const open = (item) => TvproApp.openItem(item, library);
-        if (type === 'channels' && !genreSel?.value) TvproRows.groupedChannelGrid(gridEl, items, open);
-        else TvproRows.grid(gridEl, items, open, type === 'channels' ? { channel: true } : undefined);
+        const channelOpts = type === 'channels' ? {
+          channel: true, hidden: showingHidden,
+          onToggleHide: async (item) => { await TvproApp.toggleHiddenChannel(item, library); apply(); },
+        } : undefined;
+        if (type === 'channels' && !genreSel?.value && !showingHidden) TvproRows.groupedChannelGrid(gridEl, items, open, channelOpts);
+        else TvproRows.grid(gridEl, items, open, channelOpts);
       }
       [genreSel, yearSel, platformSel, sortSel].forEach((el) => el && el.addEventListener('change', apply));
       apply();
