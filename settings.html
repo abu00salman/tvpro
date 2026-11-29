@@ -66,6 +66,19 @@
     <button type="submit" class="btn-primary" style="align-self:flex-start">Add playlist</button>
     <p id="addStatus" class="eyebrow"></p>
   </form>
+
+  <h2 style="font-size:1.0625rem;margin:1.5rem 0 .5rem">TMDB metadata (optional)</h2>
+  <p class="eyebrow" style="padding:0 0 .75rem">Fills in a poster, backdrop or synopsis TMDB has when your own playlist didn't provide one. Never required — get a free API key at themoviedb.org/settings/api.</p>
+  <form id="tmdbForm" class="settings-form">
+    <label>TMDB API key (v3 auth)
+      <input type="password" id="tmdbKey" placeholder="••••••••••••••••••••••••••••••••" autocomplete="off">
+    </label>
+    <div style="display:flex;gap:.625rem">
+      <button type="submit" class="btn-primary" style="align-self:flex-start">Save</button>
+      <button type="button" id="tmdbClear" class="filter-select">Remove key</button>
+    </div>
+    <p id="tmdbStatus" class="eyebrow"></p>
+  </form>
 </main>
 
 <nav class="tvx-tabbar">
@@ -79,6 +92,7 @@
 
 <script src="js/i18n.js"></script>
 <script src="js/storage.js"></script>
+<script src="js/tmdb.js"></script>
 <script src="js/gateway.js"></script>
 <script src="js/xtream.js"></script>
 <script src="js/demo.js"></script>
