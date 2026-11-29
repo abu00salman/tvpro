@@ -92,12 +92,33 @@ main { padding: 1.25rem; padding-bottom: 6.5rem; max-width: 92rem; margin-inline
 [data-theme="dark"] .tvx-tabbar { box-shadow: 0 12px 36px rgba(0,0,0,.7); }
 @media (min-width: 1024px) { .tvx-tabbar { display: none; } }
 .tvx-tabs { display: flex; height: 3.875rem; padding: .3125rem; gap: .125rem; }
-.tvx-tabs a {
+.tvx-tabs a, .tvx-tabs button {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1875rem;
   border-radius: 24px; font-size: .6875rem; font-weight: 600; color: rgb(var(--muted));
+  background: transparent; border: 0; cursor: pointer; font-family: inherit;
 }
-.tvx-tabs a svg { width: 1.3125rem; height: 1.3125rem; }
-.tvx-tabs a[aria-current="page"] { background: rgb(var(--fg) / .08); color: rgb(var(--fg)); }
+.tvx-tabs a svg, .tvx-tabs button svg { width: 1.3125rem; height: 1.3125rem; }
+.tvx-tabs a[aria-current="page"], .tvx-tabs button[aria-current="page"] { background: rgb(var(--fg) / .08); color: rgb(var(--fg)); }
+.tvx-tabs button[aria-expanded="true"] { background: rgb(var(--fg) / .08); color: rgb(var(--fg)); }
+
+/* ---- Mobile "More" sheet (Series/Anime/Guide/Settings — unreachable otherwise below 1024px) ----
+   position:fixed with its left/width/bottom set in JS (app.js positionSheet()) from the tab
+   bar's own real bounding rect, and appended to <body> rather than inside the bar: the bar
+   clips its own content with overflow:hidden (for its rounded pill shape), which would
+   silently clip this sheet to nothing were it a positioned child of the bar instead. */
+.tvx-more-sheet {
+  position: fixed; z-index: 41;
+  background: rgb(var(--surface)); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lift);
+  padding: .375rem; display: flex; flex-direction: column; gap: .125rem;
+}
+.tvx-more-sheet[hidden] { display: none; }
+.tvx-more-sheet a {
+  display: flex; align-items: center; gap: .75rem; height: 2.75rem; padding-inline: .75rem; border-radius: 14px;
+  font-size: .9375rem; font-weight: 500; color: rgb(var(--fg));
+}
+.tvx-more-sheet a:hover { background: rgb(var(--fg) / .06); }
+.tvx-more-sheet a[aria-current="page"] { background: rgb(var(--accent-soft)); color: rgb(var(--accent)); font-weight: 700; }
+.tvx-more-sheet a svg { width: 1.25rem; height: 1.25rem; flex-shrink: 0; }
 
 /* ---- Section rhythm ---- */
 .eyebrow { font-size: .8125rem; color: rgb(var(--muted)); margin: 0 0 .25rem; }

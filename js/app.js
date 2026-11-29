@@ -45,6 +45,67 @@
     });
   }
 
+  // Below 1024px the full nav (`.tvx-nav`) is hidden and only the mobile tab bar
+  // (`.tvx-tabbar`, 4 fixed slots: Home/Live/Search/Movies) is shown — which left
+  // series.html, anime.html, guide.html and settings.html completely unreachable on
+  // phones/tablets: no link to them existed anywhere in the visible UI. Adds a 5th "More"
+  // tab (built once here rather than duplicated across every page's tab-bar markup) that
+  // opens a small sheet listing those four pages.
+  const MORE_PAGES = [
+    { file: 'series.html', labelKey: 'nav.series', icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/>' },
+    { file: 'anime.html', labelKey: 'nav.anime', icon: '<path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/>' },
+    { file: 'guide.html', labelKey: 'nav.guide', icon: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>' },
+    { file: 'settings.html', labelKey: 'nav.settings', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' },
+  ];
+  function initMoreTab() {
+    const tabs = document.querySelector('.tvx-tabbar .tvx-tabs');
+    const bar = document.querySelector('.tvx-tabbar');
+    if (!tabs || !bar) return;
+    const file = (location.pathname.split('/').pop() || 'index.html');
+    const strings = global.TvproI18n;
+
+    const sheet = document.createElement('div');
+    sheet.className = 'tvx-more-sheet';
+    sheet.hidden = true;
+    MORE_PAGES.forEach((p) => {
+      const a = document.createElement('a');
+      a.href = p.file;
+      a.setAttribute('data-nav-link', p.file);
+      a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">' + p.icon + '</svg><span>' + (strings ? strings.t(p.labelKey) : p.labelKey) + '</span>';
+      sheet.appendChild(a);
+    });
+    // Appended to <body>, NOT inside `bar`: the tab bar clips its own content with
+    // `overflow: hidden` (so its rounded pill shape clips the tab icons/labels), which would
+    // silently clip this sheet to nothing if it were a child positioned above the bar's own
+    // box. Positioned in JS (not fixed CSS insets) so it tracks the bar's real on-screen rect
+    // exactly, including the safe-area inset the bar's own `bottom` already accounts for.
+    document.body.appendChild(sheet);
+    function positionSheet() {
+      const r = bar.getBoundingClientRect();
+      sheet.style.left = r.left + 'px';
+      sheet.style.width = r.width + 'px';
+      sheet.style.bottom = (window.innerHeight - r.top + 10) + 'px';
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-haspopup', 'true');
+    btn.setAttribute('aria-expanded', 'false');
+    const isActive = MORE_PAGES.some((p) => p.file === file);
+    if (isActive) btn.setAttribute('aria-current', 'page');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>' + (strings ? strings.t('nav.more') : 'More') + '</span>';
+    function setOpen(open) {
+      if (open) positionSheet();
+      sheet.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    }
+    btn.addEventListener('click', () => setOpen(sheet.hidden));
+    document.addEventListener('click', (e) => { if (!sheet.hidden && !bar.contains(e.target) && !sheet.contains(e.target)) setOpen(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+    window.addEventListener('resize', () => { if (!sheet.hidden) positionSheet(); });
+    tabs.appendChild(btn);
+  }
+
   /** Real library when a playlist is saved on this device, otherwise the bundled demo set
    *  (clearly tagged source:'demo' so callers can show the demo banner honestly). */
   async function getLibrary() {
@@ -376,6 +437,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initLangToggle();
+    initMoreTab();
     markActiveNav();
   });
 
