@@ -18,7 +18,7 @@
     { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "Live TV", "url": "./#/live" },
-    { "name": "Search", "url": "./#/search" }
+    { "name": "Live TV", "url": "./live.html" },
+    { "name": "Search", "url": "./search.html" }
   ]
 }
