@@ -284,9 +284,26 @@
     else await storeDelete(db, 'kv', 'tmdb:apiKey');
   }
 
+  /** Per-playlist set of channel ids the user has hidden from the Live TV grid/categories
+   *  (a large real channel list commonly has dead/unwanted feeds mixed in). Its own namespace
+   *  key ("hiddenChannels:<playlistId>"), same convention as "tmdb:*" above — never touches
+   *  the reverse-engineered favorites/history shape. { [channelId]: true }. */
+  async function getHiddenChannels(playlistId) {
+    let db;
+    try { db = await openDb(); } catch (_e) { return {}; }
+    try { return (await storeGet(db, 'kv', 'hiddenChannels:' + playlistId)) || {}; } catch (_e) { return {}; }
+  }
+  async function toggleHiddenChannel(playlistId, channelId, currentHidden) {
+    const next = { ...currentHidden };
+    if (next[channelId]) delete next[channelId]; else next[channelId] = true;
+    const db = await openDbForWrite();
+    await storePut(db, 'kv', next, 'hiddenChannels:' + playlistId);
+    return next;
+  }
+
   global.TvproStorage = {
     loadActiveLibrary, readSettings, favoriteKey, toggleFavorite, recordHistory,
     createPlaylist, getOrCreateVaultKey, listPlaylists, setActivePlaylist, deletePlaylist,
-    getTmdbApiKey, setTmdbApiKey,
+    getTmdbApiKey, setTmdbApiKey, getHiddenChannels, toggleHiddenChannel,
   };
 })(window);

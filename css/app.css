@@ -201,6 +201,20 @@ main section > h2 { font-size: 1.375rem; font-weight: 700; margin: 0 0 1rem; }
 .card--channel .card__poster[data-fallback] { padding: 0; }
 .card--channel .card__poster[data-fallback] span { font-size: 1rem; }
 .card__channel-num { position: absolute; top: .4rem; inset-inline-end: .4rem; background: rgba(0,0,0,.55); color: #fff; font-size: .625rem; font-weight: 700; padding: .0625rem .4rem; border-radius: 6px; direction: ltr; }
+.card__hide-btn {
+  /* .card__channel-num (the opposite corner) forces direction:ltr on itself so its digits
+     read correctly even on an RTL page — which also means ITS inset-inline-end resolves
+     against ltr, i.e. the physical right. This button needs the same direction:ltr so its
+     inset-inline-start resolves to the physical left, landing on the opposite corner instead
+     of stacking on top of the number badge (both elements otherwise ignore the page's own
+     dir="rtl" the same way, but from different logical starting points). */
+  position: absolute; top: .4rem; inset-inline-start: .4rem; direction: ltr; width: 1.5rem; height: 1.5rem; border-radius: 999px;
+  background: rgba(0,0,0,.5); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  opacity: 0; transition: opacity .15s, background .15s;
+}
+.card__hide-btn:hover { background: rgba(0,0,0,.75); }
+.card:hover .card__hide-btn, .card__hide-btn:focus-visible { opacity: 1; }
+@media (hover: none) { .card__hide-btn { opacity: .85; } }
 .card--channel .card__title { font-size: .8438rem; text-align: center; }
 .grid-posters--channels { grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr)); }
 @media (min-width: 1024px) { .grid-posters--channels { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); } }

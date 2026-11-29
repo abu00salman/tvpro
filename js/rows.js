@@ -70,6 +70,20 @@
       // appear outside that layout (e.g. a plain poster card in search results).
       if (isChannel) {
         if (item.number != null && item.number !== '') { const num = document.createElement('span'); num.className = 'card__channel-num'; num.textContent = '#' + item.number; poster.appendChild(num); }
+        if (opts.onToggleHide) {
+          const hideBtn = document.createElement('span');
+          hideBtn.className = 'card__hide-btn';
+          hideBtn.setAttribute('role', 'button');
+          hideBtn.setAttribute('tabindex', '0');
+          hideBtn.setAttribute('aria-label', global.TvproI18n ? global.TvproI18n.t(opts.hidden ? 'live.unhide' : 'live.hide') : (opts.hidden ? 'Unhide' : 'Hide'));
+          hideBtn.innerHTML = opts.hidden
+            ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>'
+            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.3 5.3A10.6 10.6 0 0 1 12 5c7 0 11 7 11 7a13.3 13.3 0 0 1-3.2 3.8M6.4 6.4A13.5 13.5 0 0 0 1 12s4 7 11 7a10.6 10.6 0 0 0 3.6-.6"/></svg>';
+          const fire = (e) => { e.preventDefault(); e.stopPropagation(); opts.onToggleHide(item); };
+          hideBtn.addEventListener('click', fire);
+          hideBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fire(e); });
+          poster.appendChild(hideBtn);
+        }
       } else {
         const badge = document.createElement('span'); badge.className = 'card__live-badge'; badge.textContent = 'LIVE'; poster.appendChild(badge);
       }
@@ -148,7 +162,7 @@
   /** Groups channels by their category (genre/group field) into labeled sections, each its
    *  own compact tile grid — the TiviMate-style "browse by category" layout the live-TV
    *  reference design uses, instead of one flat alphabetical wall of channels. */
-  function groupedChannelGrid(container, items, onOpen) {
+  function groupedChannelGrid(container, items, onOpen, opts) {
     container.innerHTML = '';
     container.className = 'channel-groups';
     const byGroup = new Map();
@@ -168,7 +182,7 @@
       h.textContent = key || (global.TvproI18n ? global.TvproI18n.t('filter.all') : 'Other');
       section.appendChild(h);
       const gridEl = document.createElement('div');
-      grid(gridEl, byGroup.get(key), onOpen, { channel: true });
+      grid(gridEl, byGroup.get(key), onOpen, Object.assign({ channel: true }, opts));
       section.appendChild(gridEl);
       container.appendChild(section);
     });

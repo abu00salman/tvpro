@@ -30,6 +30,8 @@
       'guide.now': 'الآن', 'guide.prev': 'السابق', 'guide.next': 'التالي',
       'guide.no_program': 'لا توجد معلومات عن البرنامج', 'guide.select_channel': 'اختر قناة لعرض التفاصيل',
       'guide.all_categories': 'كل القنوات', 'guide.channels_count': 'قناة',
+      'live.hide': 'إخفاء القناة', 'live.unhide': 'إظهار القناة', 'live.show_hidden': 'القنوات المخفية',
+      'live.back_to_channels': 'رجوع إلى القنوات', 'live.no_hidden': 'لا توجد قنوات مخفية',
     },
     en: {
       'nav.home': 'Home', 'nav.movies': 'Movies', 'nav.series': 'Series', 'nav.anime': 'Anime',
@@ -54,6 +56,8 @@
       'guide.now': 'Now', 'guide.prev': 'Previous', 'guide.next': 'Next',
       'guide.no_program': 'No program info available', 'guide.select_channel': 'Select a channel to see details',
       'guide.all_categories': 'All channels', 'guide.channels_count': 'channels',
+      'live.hide': 'Hide channel', 'live.unhide': 'Unhide channel', 'live.show_hidden': 'Hidden channels',
+      'live.back_to_channels': 'Back to channels', 'live.no_hidden': 'No hidden channels',
     },
   };
 
