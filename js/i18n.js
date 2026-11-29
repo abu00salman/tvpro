@@ -27,6 +27,9 @@
       'title.synopsis_missing': 'لا يوجد وصف متاح لهذا العنوان.', 'title.loading': 'جارٍ التحميل…',
       'title.not_found': 'تعذّر العثور على هذا العنوان.', 'title.demo_note': 'عنصر تجريبي — لا يمكن حفظ المفضلة فعليًا بدون اشتراك محفوظ.',
       'title.back': 'رجوع',
+      'guide.now': 'الآن', 'guide.prev': 'السابق', 'guide.next': 'التالي',
+      'guide.no_program': 'لا توجد معلومات عن البرنامج', 'guide.select_channel': 'اختر قناة لعرض التفاصيل',
+      'guide.all_categories': 'كل القنوات', 'guide.channels_count': 'قناة',
     },
     en: {
       'nav.home': 'Home', 'nav.movies': 'Movies', 'nav.series': 'Series', 'nav.anime': 'Anime',
@@ -48,6 +51,9 @@
       'title.synopsis_missing': 'No synopsis available for this title.', 'title.loading': 'Loading…',
       'title.not_found': 'This title could not be found.', 'title.demo_note': 'Demo item — favoriting is not persisted without a saved subscription.',
       'title.back': 'Back',
+      'guide.now': 'Now', 'guide.prev': 'Previous', 'guide.next': 'Next',
+      'guide.no_program': 'No program info available', 'guide.select_channel': 'Select a channel to see details',
+      'guide.all_categories': 'All channels', 'guide.channels_count': 'channels',
     },
   };
 
