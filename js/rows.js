@@ -174,5 +174,42 @@
     });
   }
 
-  global.TvproRows = { card, row, grid, groupedChannelGrid, posterUrl, loadImageWithFallback };
+  /** Placeholder cards/rows shown while the library is still loading (IndexedDB read, or a
+   *  real provider's catalog fetch), so the page first paints a familiar layout instead of a
+   *  blank main — replaced in place by the real grid()/row() call once data is ready. Pure
+   *  markup, no data of its own, so there's nothing here to mistake for real content. */
+  function skeletonCard(wide) {
+    const card = document.createElement('div');
+    card.className = 'card skeleton-card' + (wide ? ' card--wide' : '');
+    const poster = document.createElement('span');
+    poster.className = 'card__poster skeleton';
+    card.appendChild(poster);
+    return card;
+  }
+
+  function skeletonGrid(container, count) {
+    container.innerHTML = '';
+    container.className = 'grid-posters skeleton-grid';
+    for (let i = 0; i < (count || 18); i++) container.appendChild(skeletonCard());
+  }
+
+  function skeletonRows(container, count) {
+    container.innerHTML = '';
+    for (let i = 0; i < (count || 4); i++) {
+      const section = document.createElement('section');
+      const head = document.createElement('div');
+      head.className = 'row-head';
+      const h2 = document.createElement('span');
+      h2.className = 'skeleton skeleton-text';
+      head.appendChild(h2);
+      section.appendChild(head);
+      const scroll = document.createElement('div');
+      scroll.className = 'row-scroll';
+      for (let c = 0; c < 6; c++) scroll.appendChild(skeletonCard(i === 0));
+      section.appendChild(scroll);
+      container.appendChild(section);
+    }
+  }
+
+  global.TvproRows = { card, row, grid, groupedChannelGrid, posterUrl, loadImageWithFallback, skeletonGrid, skeletonRows };
 })(window);
