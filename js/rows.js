@@ -35,9 +35,14 @@
 
   function card(item, onOpen, opts) {
     opts = opts || {};
+    // Channels are logo tiles (compact, 16:9, logo CONTAINed on a flat card), never
+    // movie-style vertical posters — a real logo stretched/cropped into a 2:3 poster is
+    // illegible, and that's the one thing the TiviMate-style reference design explicitly
+    // rules out for live TV.
+    const isChannel = opts.channel || item.kind === 'channel';
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'card' + (opts.wide ? ' card--wide' : '');
+    btn.className = 'card' + (isChannel ? ' card--channel' : opts.wide ? ' card--wide' : '');
     btn.addEventListener('click', () => onOpen(item));
 
     const poster = document.createElement('span');
@@ -58,7 +63,17 @@
     } else {
       showFallback();
     }
-    if (item.kind === 'channel') { const badge = document.createElement('span'); badge.className = 'card__live-badge'; badge.textContent = 'LIVE'; poster.appendChild(badge); }
+    if (item.kind === 'channel') {
+      // The channel-tile layout already reads as "this is a live channel" on its own (logo
+      // tile + number), so it shows only the number — a second "LIVE" badge in the same
+      // corner only crowded a 16:9 tile. The red LIVE badge is kept for channels that
+      // appear outside that layout (e.g. a plain poster card in search results).
+      if (isChannel) {
+        if (item.number != null && item.number !== '') { const num = document.createElement('span'); num.className = 'card__channel-num'; num.textContent = '#' + item.number; poster.appendChild(num); }
+      } else {
+        const badge = document.createElement('span'); badge.className = 'card__live-badge'; badge.textContent = 'LIVE'; poster.appendChild(badge);
+      }
+    }
     btn.appendChild(poster);
 
     const title = document.createElement('div');
@@ -67,9 +82,11 @@
     btn.appendChild(title);
 
     const metaParts = [];
-    if (item.year) metaParts.push(item.year);
-    if (item.genre || item.group) metaParts.push(item.genre || item.group);
-    if (item.rating != null) metaParts.push('★ ' + item.rating);
+    if (!isChannel) {
+      if (item.year) metaParts.push(item.year);
+      if (item.genre || item.group) metaParts.push(item.genre || item.group);
+      if (item.rating != null) metaParts.push('★ ' + item.rating);
+    }
     if (metaParts.length) {
       const meta = document.createElement('div');
       meta.className = 'card__meta';
@@ -106,11 +123,11 @@
    *  network requests created in one shot before anything could even paint. If
    *  IntersectionObserver isn't available, falls back to rendering everything at once
    *  (the previous behavior) rather than silently hiding items past the first page. */
-  function grid(container, items, onOpen) {
+  function grid(container, items, onOpen, opts) {
     container.innerHTML = '';
-    container.className = 'grid-posters';
+    container.className = 'grid-posters' + (opts && opts.channel ? ' grid-posters--channels' : '');
     if (typeof IntersectionObserver !== 'function') {
-      items.forEach((item) => container.appendChild(card(item, onOpen)));
+      items.forEach((item) => container.appendChild(card(item, onOpen, opts)));
       return;
     }
     let rendered = 0;
@@ -119,7 +136,7 @@
     sentinel.setAttribute('aria-hidden', 'true');
     function renderNextPage() {
       const end = Math.min(rendered + GRID_PAGE_SIZE, items.length);
-      for (; rendered < end; rendered++) container.insertBefore(card(items[rendered], onOpen), sentinel);
+      for (; rendered < end; rendered++) container.insertBefore(card(items[rendered], onOpen, opts), sentinel);
       if (rendered >= items.length) { observer.disconnect(); sentinel.remove(); }
     }
     const observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) renderNextPage(); });
@@ -128,5 +145,34 @@
     renderNextPage();
   }
 
-  global.TvproRows = { card, row, grid, posterUrl, loadImageWithFallback };
+  /** Groups channels by their category (genre/group field) into labeled sections, each its
+   *  own compact tile grid — the TiviMate-style "browse by category" layout the live-TV
+   *  reference design uses, instead of one flat alphabetical wall of channels. */
+  function groupedChannelGrid(container, items, onOpen) {
+    container.innerHTML = '';
+    container.className = 'channel-groups';
+    const byGroup = new Map();
+    items.forEach((item) => {
+      const key = item.genre || item.group || '';
+      if (!byGroup.has(key)) byGroup.set(key, []);
+      byGroup.get(key).push(item);
+    });
+    const keys = [...byGroup.keys()].sort((a, b) => {
+      if (!a) return 1; if (!b) return -1; return a.localeCompare(b);
+    });
+    keys.forEach((key) => {
+      const section = document.createElement('section');
+      section.className = 'channel-group';
+      const h = document.createElement('h3');
+      h.className = 'channel-group__title';
+      h.textContent = key || (global.TvproI18n ? global.TvproI18n.t('filter.all') : 'Other');
+      section.appendChild(h);
+      const gridEl = document.createElement('div');
+      grid(gridEl, byGroup.get(key), onOpen, { channel: true });
+      section.appendChild(gridEl);
+      container.appendChild(section);
+    });
+  }
+
+  global.TvproRows = { card, row, grid, groupedChannelGrid, posterUrl, loadImageWithFallback };
 })(window);

@@ -50,7 +50,9 @@
         items = items.slice().sort((a, b) => sortSel.value === 'az' ? a.name.localeCompare(b.name) : (b.addedAt || 0) - (a.addedAt || 0));
         if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; return; }
         emptyEl.style.display = 'none';
-        TvproRows.grid(gridEl, items, (item) => TvproApp.openItem(item, library));
+        const open = (item) => TvproApp.openItem(item, library);
+        if (type === 'channels' && !genreSel?.value) TvproRows.groupedChannelGrid(gridEl, items, open);
+        else TvproRows.grid(gridEl, items, open, type === 'channels' ? { channel: true } : undefined);
       }
       [genreSel, yearSel, platformSel, sortSel].forEach((el) => el && el.addEventListener('change', apply));
       apply();

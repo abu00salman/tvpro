@@ -173,6 +173,27 @@ main section > h2 { font-size: 1.375rem; font-weight: 700; margin: 0 0 1rem; }
 .card__title { margin-top: .625rem; font-size: .9375rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card__meta { font-size: .8125rem; color: rgb(var(--muted)); display: flex; align-items: center; gap: .375rem; }
 
+/* ---- Channel tiles (live TV): compact 16:9 logo cards, never movie-style vertical
+   posters — a channel logo belongs on a flat tile, contained and centered, not cropped
+   into a poster frame. */
+.card.card--channel { width: 9.25rem; }
+@media (min-width: 1024px) { .card.card--channel { width: 10.5rem; } }
+.card--channel .card__poster {
+  aspect-ratio: 16/9; background: rgb(var(--surface)); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; padding: .75rem;
+}
+.card--channel .card__poster img { width: 100%; height: 100%; object-fit: contain; }
+.card--channel .card__poster[data-fallback] { padding: 0; }
+.card--channel .card__poster[data-fallback] span { font-size: 1rem; }
+.card__channel-num { position: absolute; top: .4rem; inset-inline-end: .4rem; background: rgba(0,0,0,.55); color: #fff; font-size: .625rem; font-weight: 700; padding: .0625rem .4rem; border-radius: 6px; direction: ltr; }
+.card--channel .card__title { font-size: .8438rem; text-align: center; }
+.grid-posters--channels { grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr)); }
+@media (min-width: 1024px) { .grid-posters--channels { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); } }
+
+/* ---- Live TV grouped-by-category layout (TiviMate-style browsing) ---- */
+.channel-groups { display: flex; flex-direction: column; gap: 2rem; }
+.channel-group__title { font-size: 1.0625rem; font-weight: 700; margin: 0 0 .9rem; }
+
 /* ---- Filter capsules (listing pages) ---- */
 .filter-bar { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
 .filter-select {
