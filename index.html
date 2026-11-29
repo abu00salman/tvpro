@@ -58,6 +58,7 @@
 <script src="js/vendor/mpegts.min.js"></script>
 <script src="js/rows.js"></script>
 <script src="js/hero.js"></script>
+<script src="js/tmdb.js"></script>
 <script src="js/app.js"></script>
 <script>
 (async function () {
@@ -75,6 +76,20 @@
   const heroItems = library.source === 'demo'
     ? TvproDemo.heroItems()
     : [...library.movies.slice(0, 4), ...library.series.slice(0, 3)];
+
+  // Best-effort: a real provider's own "logo" field is usually a vertical poster, not the
+  // wide landscape backdrop this hero wants. Fills ONLY item.heroBackdrop (hero.js's own
+  // fallback chain still tries item.logo, then the gradient panel, if this comes back empty)
+  // — never required, never fabricated, same gap-fill-only contract as title.js's own TMDB use.
+  if (library.source !== 'demo' && await TvproTmdb.isConfigured()) {
+    await Promise.all(heroItems.map(async (item) => {
+      try {
+        const extra = await TvproTmdb.enrich(item.kind, item.name, item.year);
+        if (extra && extra.backdrop) item.heroBackdrop = extra.backdrop;
+      } catch (_e) { /* best effort only */ }
+    }));
+  }
+
   heroEl.classList.remove('hero-skeleton', 'skeleton');
   TvproHero.createHeroSlider(heroEl, heroItems, play, open);
 
@@ -93,12 +108,16 @@
   const favoriteEntries = Object.values(library.favorites || {}).sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
   const favoriteItems = favoriteEntries
     .map((f) => { const id = f.key.slice(2); return TvproApp.resolveItem(library, f.kind, id); })
-    .filter(Boolean)
-    .slice(0, 14);
+    .filter(Boolean);
+  // Split by kind rather than one mixed row: a favorited channel is a "watch now" pick the
+  // same way live_now is, not a poster to browse, so it gets its own channel-tile row.
+  const favoriteChannels = favoriteItems.filter((i) => i.kind === 'channel').slice(0, 14);
+  const favoriteContent = favoriteItems.filter((i) => i.kind !== 'channel').slice(0, 14);
 
   TvproRows.row(rowsEl, 'home.continue', continueItems, open, { wide: true });
   TvproRows.row(rowsEl, 'home.live_now', liveNow, open, { channel: true });
-  TvproRows.row(rowsEl, 'nav.favorites', favoriteItems, open);
+  TvproRows.row(rowsEl, 'home.favorite_channels', favoriteChannels, open, { channel: true });
+  TvproRows.row(rowsEl, 'nav.favorites', favoriteContent, open);
   TvproRows.row(rowsEl, 'home.recent_added', [...library.movies].slice(0, 14), open);
   TvproRows.row(rowsEl, 'nav.series', [...library.series].slice(0, 14), open);
   if (library.anime && library.anime.length) TvproRows.row(rowsEl, 'nav.anime', library.anime.slice(0, 14), open);

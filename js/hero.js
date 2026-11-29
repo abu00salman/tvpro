@@ -19,15 +19,21 @@
       fallback.setAttribute('data-fallback', '1');
       slide.appendChild(fallback);
     }
-    if (item.logo) {
+    // `item.heroBackdrop` (set by index.html, best-effort, only when TMDB is configured) is a
+    // real landscape backdrop image — what this wide hero slide actually wants. `item.logo` is
+    // usually a vertical poster the provider gave us; stretched/cropped to this 16:8-ish slide
+    // it's a visibly worse fallback, but still a real image rather than nothing, so it's kept
+    // as the fallback instead of going straight to the plain gradient panel.
+    const mediaUrl = item.heroBackdrop || item.logo;
+    if (mediaUrl) {
       const img = document.createElement('img');
       img.className = 'hero-slide__media';
       img.alt = ''; img.setAttribute('aria-hidden', 'true'); img.draggable = false;
       slide.appendChild(img);
       // Walks every configured gateway (TvproRows.loadImageWithFallback), not just the first
       // one, before giving up to the gradient panel.
-      if (global.TvproRows) global.TvproRows.loadImageWithFallback(img, item.logo, () => { img.remove(); appendFallback(); });
-      else { img.src = item.logo; img.addEventListener('error', () => { img.remove(); appendFallback(); }, { once: true }); }
+      if (global.TvproRows) global.TvproRows.loadImageWithFallback(img, mediaUrl, () => { img.remove(); appendFallback(); });
+      else { img.src = mediaUrl; img.addEventListener('error', () => { img.remove(); appendFallback(); }, { once: true }); }
     } else {
       appendFallback();
     }
