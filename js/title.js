@@ -44,6 +44,22 @@
       } catch (_e) { /* panel unreachable — show what we already have rather than an error wall */ }
     }
 
+    // ---- optional TMDB enrichment: only fills gaps the provider left (plot/backdrop/rating),
+    // never overwrites a real value already present, and only when the user configured their
+    // own key in Settings (see js/tmdb.js) ----
+    if ((kind === 'movie' || kind === 'series' || kind === 'anime') && await TvproTmdb.isConfigured()) {
+      try {
+        const extra = await TvproTmdb.enrich(kind, item.name, detail.year);
+        if (extra) {
+          if (!detail.plot && extra.plot) detail.plot = extra.plot;
+          if (!detail.backdrop && extra.backdrop) detail.backdrop = extra.backdrop;
+          if (!detail.year && extra.year) detail.year = extra.year;
+          if (item.rating == null && extra.rating != null) item.rating = extra.rating;
+          if (!item.logo && extra.poster) item.logo = extra.poster;
+        }
+      } catch (_e) { /* best effort only — never block the page on this */ }
+    }
+
     const hero = document.createElement('div');
     hero.className = 'title-hero';
     hero.style.setProperty('--h', item.hue != null ? item.hue : 215);

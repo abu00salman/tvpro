@@ -233,8 +233,9 @@
    *  opened yet — using the EXACT store definitions the bundle's own onupgradeneeded creates
    *  (playlists keyPath "id", libraries keyPath "playlistId", kv with no keyPath), so a
    *  playlist added here is structurally identical whether or not the real app opened the DB
-   *  first. Only createPlaylist() uses this; every read path above stays conservative
-   *  (openDb()) and treats a missing DB as "no data" rather than creating one. */
+   *  first. Only a write path (createPlaylist(), setTmdbApiKey()) uses this; every read path
+   *  above stays conservative (openDb()) and treats a missing DB as "no data" rather than
+   *  creating one. */
   function openDbForWrite() {
     return new Promise((resolve, reject) => {
       const req = indexedDB.open('tvpro', 1);
@@ -266,8 +267,26 @@
     return { playlist, library };
   }
 
+  /** The user's own TMDB API key (v3 auth, "api_key" style), used only to enrich metadata
+   *  that a real playlist's own provider didn't supply (see js/tmdb.js) — never required,
+   *  never fabricated if absent. Stored in the same "kv" store as everything else here under
+   *  a key of our own ("tmdb:*") that can't collide with the real app's own reverse-engineered
+   *  keys, so this doesn't touch or redefine anything that store already means. Plaintext (not
+   *  through the vault): a TMDB v3 key is a public, revocable client key, not a provider login. */
+  async function getTmdbApiKey() {
+    let db;
+    try { db = await openDb(); } catch (_e) { return undefined; }
+    try { return (await storeGet(db, 'kv', 'tmdb:apiKey')) || undefined; } catch (_e) { return undefined; }
+  }
+  async function setTmdbApiKey(key) {
+    const db = await openDbForWrite();
+    if (key) await storePut(db, 'kv', key, 'tmdb:apiKey');
+    else await storeDelete(db, 'kv', 'tmdb:apiKey');
+  }
+
   global.TvproStorage = {
     loadActiveLibrary, readSettings, favoriteKey, toggleFavorite, recordHistory,
     createPlaylist, getOrCreateVaultKey, listPlaylists, setActivePlaylist, deletePlaylist,
+    getTmdbApiKey, setTmdbApiKey,
   };
 })(window);

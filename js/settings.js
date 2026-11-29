@@ -114,5 +114,31 @@
         submitBtn.disabled = false;
       }
     });
+
+    // ---- TMDB key (optional, see js/tmdb.js) ----
+    const tmdbForm = document.getElementById('tmdbForm');
+    const tmdbKeyInput = document.getElementById('tmdbKey');
+    const tmdbStatus = document.getElementById('tmdbStatus');
+    if (await TvproTmdb.isConfigured()) tmdbKeyInput.placeholder = '•••••••••••••••••••••••••••••••• (saved)';
+    tmdbForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = tmdbKeyInput.value.trim();
+      if (!key) { statusBox(tmdbStatus, 'error', 'Enter a key, or use "Remove key" to clear it.'); return; }
+      try {
+        await TvproStorage.setTmdbApiKey(key);
+        tmdbKeyInput.value = '';
+        tmdbKeyInput.placeholder = '•••••••••••••••••••••••••••••••• (saved)';
+        statusBox(tmdbStatus, 'ok', 'Saved.');
+      } catch (_e) {
+        statusBox(tmdbStatus, 'error', 'Could not save — add a playlist first (the key is stored alongside it on this device).');
+      }
+    });
+    document.getElementById('tmdbClear').addEventListener('click', async () => {
+      try {
+        await TvproStorage.setTmdbApiKey(null);
+        tmdbKeyInput.value = ''; tmdbKeyInput.placeholder = '••••••••••••••••••••••••••••••••';
+        statusBox(tmdbStatus, 'ok', 'Removed.');
+      } catch (_e) { statusBox(tmdbStatus, 'error', 'Nothing to remove.'); }
+    });
   });
 })(window);
