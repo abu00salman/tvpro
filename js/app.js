@@ -298,63 +298,78 @@
 
   function attachStream(els, item, ctx, raw) {
     const routes = global.TvproGateway.routes(raw);
-    const useHls = isHlsUrl(raw);
-    let idx = 0;
-    let stallTimer = null;
-    function clearStallWatch() { clearTimeout(stallTimer); stallTimer = null; }
-    // Automatic reconnection: a live stream that stops delivering data (dead gateway mid-play,
-    // provider hiccup) fires 'waiting' with no corresponding 'playing'/'timeupdate' — neither
-    // hls.js nor mpegts.js necessarily raises a fatal error for that, so without this the
-    // player just sits on a frozen frame forever. Reuses tryNext()'s own gateway rotation
-    // rather than only retrying the same, already-stuck gateway.
-    function armStallWatch() {
-      clearStallWatch();
-      stallTimer = setTimeout(() => tryNext(), STALL_TIMEOUT_MS);
+    const useHls = isHlsUrl(raw), live = item.kind === 'channel';
+    const video = els.video;
+    let idx = 0, rounds = 0, generation = 0, timer, retryTimer, stopped = false;
+    let nativeError = null, switching = false;
+    const status = document.createElement('div');
+    status.className = 'stream-status'; status.setAttribute('role','status');
+    els.shell.appendChild(status);
+    function message(t) { status.textContent = t; status.hidden = !t; }
+    function clear() { clearTimeout(timer); }
+    function arm() { if (stopped || video.paused && video.readyState >= 2) return; if (timer) return; timer = setTimeout(() => { timer = null; if (!video.paused || video.readyState < 2) retry(); }, STALL_TIMEOUT_MS); }
+    function ready() { clear(); timer = null; message(''); }
+    function cleanupEngine() {
+      generation++;
+      if (nativeError) video.removeEventListener('error',nativeError);
+      nativeError = null;
+      if (ctx.hls) { try { ctx.hls.destroy(); } catch(e) {} ctx.hls = null; }
+      if (ctx.mpegts) { try { ctx.mpegts.destroy(); } catch(e) {} ctx.mpegts = null; }
+      video.pause(); video.removeAttribute('src'); video.load();
     }
-    // The <video> element is reused across channel switches (ensurePlayerShell caches it), so
-    // any stall-watch listeners from a PREVIOUS attachStream() call must be removed first —
-    // otherwise every channel switch piles on another set, each still holding the previous
-    // channel's (by-then-stale) tryNext/routes closure.
-    if (els._stallHandlers) {
-      els.video.removeEventListener('waiting', els._stallHandlers.waiting);
-      els.video.removeEventListener('playing', els._stallHandlers.playing);
-      els.video.removeEventListener('timeupdate', els._stallHandlers.timeupdate);
+    function retry() {
+      if (stopped || switching) return;
+      switching = true; clear(); timer = null;
+      message('Reconnecting… / إعادة الاتصال');
+      cleanupEngine();
+      retryTimer = setTimeout(() => { switching = false; next(); }, 650);
     }
-    els._stallHandlers = { waiting: armStallWatch, playing: clearStallWatch, timeupdate: clearStallWatch };
-    ctx.cancelStallWatch = clearStallWatch;
-    els.video.addEventListener('waiting', armStallWatch);
-    els.video.addEventListener('playing', clearStallWatch);
-    els.video.addEventListener('timeupdate', clearStallWatch);
-    function tryNext() {
-      clearStallWatch();
-      destroyEngine(ctx);
-      if (idx >= routes.length) return;
-      const url = routes[idx++];
-      if (useHls && global.Hls && global.Hls.isSupported()) {
-        const hls = new global.Hls();
-        ctx.hls = hls;
-        hls.on(global.Hls.Events.MANIFEST_PARSED, (_e, data) => {
-          ctx.levels = hls.levels; ctx.audioTracks = hls.audioTracks; ctx.subtitleTracks = hls.subtitleTracks;
-          buildSettingsPanel(els.panel, item, ctx);
-        });
-        hls.on(global.Hls.Events.ERROR, (_e, data) => { if (data.fatal) tryNext(); });
-        hls.loadSource(url);
-        hls.attachMedia(els.video);
-      } else if (useHls && els.video.canPlayType('application/vnd.apple.mpegurl')) {
-        els.video.src = url;
-        els.video.addEventListener('error', tryNext, { once: true });
-      } else if (!useHls && global.mpegts && global.mpegts.isSupported()) {
-        const player = global.mpegts.createPlayer({ type: 'mpegts', isLive: true, url: url }, { enableWorker: true, liveBufferLatencyChasing: true });
-        ctx.mpegts = player;
-        player.on(global.mpegts.Events.ERROR, tryNext);
-        player.attachMediaElement(els.video);
-        player.load();
-      } else {
-        els.video.src = url;
-        els.video.addEventListener('error', tryNext, { once: true });
+    function next() {
+      if (stopped) return;
+      if (idx >= routes.length) {
+        if (live && rounds++ < 1 && routes.length) idx = 0;
+        else { message('تعذر تشغيل المصدر • أغلق المشغل وحاول مجدداً'); return; }
       }
+      const url = routes[idx++], gen = ++generation;
+      const failed = () => { if (!stopped && gen === generation) retry(); };
+      message('Loading… / جاري التشغيل');
+      ctx.levels = []; ctx.audioTracks = []; ctx.subtitleTracks = [];
+      try {
+        if (useHls && video.canPlayType('application/vnd.apple.mpegurl')) {
+          nativeError = failed; video.addEventListener('error', nativeError);
+          video.src = url;
+        } else if (useHls && global.Hls && global.Hls.isSupported()) {
+          const hls = new global.Hls({lowLatencyMode:false,maxBufferLength:30,backBufferLength:20});
+          ctx.hls = hls;
+          hls.on(global.Hls.Events.MANIFEST_PARSED, () => {
+            if (gen !== generation || stopped) return;
+            ctx.levels = hls.levels; ctx.audioTracks = hls.audioTracks; ctx.subtitleTracks = hls.subtitleTracks;
+            buildSettingsPanel(els.panel,item,ctx); video.play().catch(()=>{});
+          });
+          hls.on(global.Hls.Events.ERROR, (_,data) => { if(data.fatal) failed(); });
+          hls.loadSource(url); hls.attachMedia(video);
+        } else if (!useHls && global.mpegts && global.mpegts.isSupported()) {
+          const player = global.mpegts.createPlayer({type:'mpegts',isLive:live,url},{enableWorker:true,liveBufferLatencyChasing:false,enableStashBuffer:true});
+          ctx.mpegts = player; player.on(global.mpegts.Events.ERROR,failed);
+          player.attachMediaElement(video); player.load();
+        } else {
+          nativeError = failed; video.addEventListener('error',nativeError); video.src = url;
+        }
+        video.play().catch(()=>{}); arm();
+      } catch(e) { failed(); }
     }
-    tryNext();
+    video.addEventListener('waiting',arm);
+    video.addEventListener('stalled',arm);
+    video.addEventListener('playing',ready);
+    video.addEventListener('timeupdate',ready);
+    ctx.cancelStallWatch = () => {
+      stopped = true; generation++; clear(); clearTimeout(retryTimer);
+      if (nativeError) video.removeEventListener('error',nativeError);
+      video.removeEventListener('waiting',arm); video.removeEventListener('stalled',arm);
+      video.removeEventListener('playing',ready); video.removeEventListener('timeupdate',ready);
+      status.remove();
+    };
+    next();
   }
 
   function buildStreamUrl(item, secret) {
@@ -390,6 +405,9 @@
 
   async function openPlayer(item, library) {
     const els = ensurePlayerShell();
+    destroyEngine(els.ctx || {});
+    if (els.ctx?.historyCleanup) els.ctx.historyCleanup();
+    els.video.pause(); els.video.removeAttribute('src'); els.video.load();
     els.shell.classList.add('open');
     els.titleEl.textContent = item.kind === 'channel' && item.number != null ? '#' + item.number + ' ' + item.name : item.name;
     wireChannelNav(els, item, library);
@@ -422,6 +440,7 @@
       };
       els.video.addEventListener('timeupdate', onTick);
       els.video.addEventListener('pause', onTick);
+      ctx.historyCleanup = () => { els.video.removeEventListener('timeupdate',onTick); els.video.removeEventListener('pause',onTick); };
     }
   }
 
@@ -430,6 +449,7 @@
     playerEls.shell.classList.remove('open');
     playerEls.panel.classList.remove('open');
     destroyEngine(playerEls.ctx || {});
+    if (playerEls.ctx?.historyCleanup) playerEls.ctx.historyCleanup();
     try { playerEls.video.pause(); playerEls.video.removeAttribute('src'); playerEls.video.load(); } catch (_e) {}
     clearTimeout(global.__tvproSleepTimer);
   }
