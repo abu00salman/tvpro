@@ -29,7 +29,8 @@
         const wrap = document.createElement('select');
         wrap.className = 'filter-select'; wrap.id = id;
         const t = TvproI18n.t;
-        wrap.innerHTML = '<option value="">' + t(labelKey) + ': ' + t('filter.all') + '</option>' + options.map((o) => '<option value="' + o + '">' + o + '</option>').join('');
+        wrap.add(new Option(t(labelKey) + ': ' + t('filter.all'), ''));
+        options.forEach(o => wrap.add(new Option(String(o), String(o))));
         bar.appendChild(wrap);
         return wrap;
       }
@@ -66,8 +67,29 @@
         hiddenToggleBtn.style.display = showingHidden || hiddenCount ? '' : 'none';
       }
 
+      let sportsFilter, channelSearch;
+      const normalize = v => String(v || '').normalize('NFKC').toLowerCase().replace(/[\u064b-\u065f\u0640]/g, '');
+      if (type === 'channels') {
+        sportsFilter = document.createElement('select');
+        sportsFilter.className = 'filter-select';
+        sportsFilter.setAttribute('aria-label', 'Sports channels');
+        [['','جميع القنوات / All channels'],['sports','الرياضة / Sports'],['bein','beIN SPORTS'],['thmanyah','ثمانية / Thmanyah']].forEach(([v,l]) => sportsFilter.add(new Option(l,v)));
+        channelSearch = document.createElement('input');
+        channelSearch.type = 'search';
+        channelSearch.className = 'filter-select';
+        channelSearch.placeholder = 'ابحث عن قناة / Find channel';
+        channelSearch.setAttribute('aria-label', 'Find channel');
+        bar.prepend(sportsFilter, channelSearch);
+        sportsFilter.addEventListener('change', apply);
+        let timer;
+        channelSearch.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 180); });
+      }
       function apply() {
         let items = all;
+        const bein = /be[\s._-]*in|بي[\s-]*إن|بي[\s-]*ان/i;
+        const eight = /ثمانية|ثمانيه|thmanyah|thamania|thmany[a-z]*/i;
+        if (sportsFilter?.value) items = items.filter(i => { const label = normalize(i.name + ' ' + (i.group || '')); return sportsFilter.value === 'bein' ? bein.test(label) : sportsFilter.value === 'thmanyah' ? eight.test(label) : bein.test(label) || eight.test(label) || /sport|رياض|كورة|football/.test(label); });
+        if (channelSearch?.value.trim()) items = items.filter(i => normalize(i.name).includes(normalize(channelSearch.value.trim())));
         if (genreSel && genreSel.value) items = items.filter((i) => i[genreField] === genreSel.value);
         if (yearSel && yearSel.value) items = items.filter((i) => String(i.year) === yearSel.value);
         if (platformSel && platformSel.value) items = items.filter((i) => i.platform === platformSel.value);
@@ -84,7 +106,7 @@
           channel: true, hidden: showingHidden,
           onToggleHide: async (item) => { await TvproApp.toggleHiddenChannel(item, library); apply(); },
         } : undefined;
-        if (type === 'channels' && !genreSel?.value && !showingHidden) TvproRows.groupedChannelGrid(gridEl, items, open, channelOpts);
+        if (type === 'channels' && !genreSel?.value && !showingHidden && !sportsFilter?.value && !channelSearch?.value.trim()) TvproRows.groupedChannelGrid(gridEl, items, open, channelOpts);
         else TvproRows.grid(gridEl, items, open, channelOpts);
       }
       [genreSel, yearSel, platformSel, sortSel].forEach((el) => el && el.addEventListener('change', apply));
