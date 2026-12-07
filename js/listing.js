@@ -79,6 +79,8 @@
         channelSearch.className = 'filter-select';
         channelSearch.placeholder = 'ابحث عن قناة / Find channel';
         channelSearch.setAttribute('aria-label', 'Find channel');
+        const requested = new URLSearchParams(location.search).get('sport');
+        if (['sports','bein','thmanyah'].includes(requested)) sportsFilter.value = requested;
         bar.prepend(sportsFilter, channelSearch);
         sportsFilter.addEventListener('change', apply);
         let timer;
@@ -88,7 +90,7 @@
         let items = all;
         const bein = /be[\s._-]*in|بي[\s-]*إن|بي[\s-]*ان/i;
         const eight = /ثمانية|ثمانيه|thmanyah|thamania|thmany[a-z]*/i;
-        if (sportsFilter?.value) items = items.filter(i => { const label = normalize(i.name + ' ' + (i.group || '')); return sportsFilter.value === 'bein' ? bein.test(label) : sportsFilter.value === 'thmanyah' ? eight.test(label) : bein.test(label) || eight.test(label) || /sport|رياض|كورة|football/.test(label); });
+        if (sportsFilter?.value) items = items.filter(i => { const label = normalize(i.name + ' ' + (i.group || '')); return sportsFilter.value === 'bein' ? bein.test(label) && !/movie|cinema|drama|entertainment|أفلام/.test(label) : sportsFilter.value === 'thmanyah' ? eight.test(label) : bein.test(label) || eight.test(label) || /sport|رياض|كورة|football/.test(label); });
         if (channelSearch?.value.trim()) items = items.filter(i => normalize(i.name).includes(normalize(channelSearch.value.trim())));
         if (genreSel && genreSel.value) items = items.filter((i) => i[genreField] === genreSel.value);
         if (yearSel && yearSel.value) items = items.filter((i) => String(i.year) === yearSel.value);
@@ -106,8 +108,7 @@
           channel: true, hidden: showingHidden,
           onToggleHide: async (item) => { await TvproApp.toggleHiddenChannel(item, library); apply(); },
         } : undefined;
-        if (type === 'channels' && !genreSel?.value && !showingHidden && !sportsFilter?.value && !channelSearch?.value.trim()) TvproRows.groupedChannelGrid(gridEl, items, open, channelOpts);
-        else TvproRows.grid(gridEl, items, open, channelOpts);
+        TvproRows.grid(gridEl, items, open, channelOpts);
       }
       [genreSel, yearSel, platformSel, sortSel].forEach((el) => el && el.addEventListener('change', apply));
       apply();
