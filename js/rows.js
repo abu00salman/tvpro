@@ -52,7 +52,10 @@
       poster.innerHTML = '';
       poster.setAttribute('data-fallback', '1');
       const span = document.createElement('span');
-      span.textContent = item.name;
+      const name = String(item.name || '');
+      if (isChannel && /be[\s._-]*in|بي[\s-]*ان|بي[\s-]*إن/i.test(name) && !/movie|cinema|drama/i.test(name)) { span.className = 'brand-fallback brand-bein'; span.textContent = 'beIN'; const sub = document.createElement('small'); sub.textContent = 'SPORTS'; span.appendChild(sub); }
+      else if (isChannel && /ثمانية|ثمانيه|thmanyah|thamania/i.test(name)) { span.className = 'brand-fallback brand-eight'; span.textContent = 'ثمانية'; }
+      else span.textContent = name;
       poster.appendChild(span);
     }
     if (item.logo) {
