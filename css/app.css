@@ -436,3 +436,20 @@ html[dir="ltr"] .epg-channel-cell, html[dir="ltr"] .epg-prog { direction: ltr; }
 .btn-primary:disabled { opacity: .6; cursor: default; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* RaM-inspired web channel experience */
+.card.card--channel {text-align:start; border-radius:18px;padding:8px;background:rgb(var(--raised));min-width:0}
+.card--channel .card__poster,.card--channel .card__poster[data-fallback]{background:#19191c!important;border-radius:13px;aspect-ratio:16/10;box-shadow:none;overflow:hidden}
+.card--channel .card__poster img{object-fit:contain;padding:12%;box-sizing:border-box}
+.card--channel .card__poster[data-fallback]>span:first-child{color:white;text-shadow:none;font-size:.9rem;overflow-wrap:anywhere}
+.card--channel .card__title{text-align:start;padding:8px 4px 4px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+.grid-posters.grid-posters--channels{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}
+.grid-posters--channels .card{width:100%}
+.card--channel .card__poster::after{content:'▶';position:absolute;bottom:8px;inset-inline-start:8px;background:#ffffff38;color:white;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-size:12px;pointer-events:none}
+.stream-status{position:absolute;z-index:4;bottom:calc(70px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);color:white;background:#252525e8;border-radius:16px;padding:12px 18px;text-align:center;max-width:85%;pointer-events:none}
+.stream-status[hidden]{display:none}
+.player-topbar{padding-top:calc(12px + env(safe-area-inset-top));gap:6px}
+.player-topbar h3{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.player-topbar button{flex-shrink:0;background:#ffffff18}
+@media(max-width:600px){.grid-posters.grid-posters--channels{grid-template-columns:repeat(2,minmax(0,1fr))}.player-topbar{padding-inline:8px}.player-topbar button{width:34px;height:34px}}
+@media(prefers-reduced-motion:reduce){.card__poster{transition:none!important}}
