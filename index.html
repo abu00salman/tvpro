@@ -39,18 +39,24 @@
 <main id="main">
   <section id="sportsHome" aria-label="الرياضة" style="margin:16px 0 24px">
 <style>
-#sportsHome .sporthero{background:linear-gradient(125deg,#111c35,#164a45);color:#fff;border-radius:24px;padding:clamp(20px,5vw,48px);overflow:hidden}
-#sportsHome h1{font-size:clamp(28px,5vw,48px);margin:12px 0}#sportsHome p{line-height:1.7}
-#sportsHome .sportlinks,#sportsHome .sportgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
-#sportsHome a,#sportsHome button{display:block;text-align:center;padding:14px;border-radius:14px;text-decoration:none;font:inherit;cursor:pointer;border:1px solid #ffffff35}
-#sportsHome .sportlinks a{background:#fff;color:#142338;font-weight:bold}
-#sportsHome .sportbrand{padding:20px;border-radius:18px;background:#472778;color:white}
-#sportsHome .sportbrand.eight{background:#dce5cc;color:#182c24}
-#sportsHome .sportbrand button{width:100%;margin-top:8px;background:transparent;color:inherit;border:1px solid currentColor}
+#sportsHome{margin-block:12px 28px}
+#sportsHome .sporthero{background:radial-gradient(ellipse at 85% 0%,#286653,transparent 65%),#111b2a;color:#fff;border-radius:24px;padding:clamp(22px,5vw,48px)}
+#sportsHome h1{font-size:clamp(30px,5vw,48px);margin:12px 0;letter-spacing:-.04em}
+#sportsHome p{line-height:1.6}
+#sportsHome .sportlinks{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+#sportsHome .sportlinks a{background:white;color:#142338;font-weight:700;border-radius:999px;padding:11px 18px;text-decoration:none}
+#sportsHome .sportgrid{display:flex;flex-direction:column;gap:24px;margin-top:25px}
+#sportsHome .sportbrand{min-width:0}
+#sportsHome .sporthead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+#sportsHome .sporthead strong{font-size:1.25rem}
+#sportsHome .sporthead a{font-size:.85rem;color:rgb(var(--accent));text-decoration:none}
+#sportsHome .sportrow{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px;scroll-snap-type:x proximity;scrollbar-width:thin}
+#sportsHome .sportrow .card{flex:0 0 145px;scroll-snap-align:start}
 #sportsHome a:focus-visible,#sportsHome button:focus-visible{outline:3px solid #49aaff;outline-offset:3px}
+#sportsHome #sportsStatus{font-size:.875rem;color:rgb(var(--muted))}
 </style>
 <div class="sporthero"><small>TV PRO • SPORTS</small><h1>مباريات اليوم</h1><p>جدول المباريات والقنوات الرياضية في مكان واحد.</p><div class="sportlinks"><a href="https://abu00salman.com/matches">جدول المباريات ↗</a><a href="live.html">البث المباشر</a></div></div>
-<div class="sportgrid"><div class="sportbrand"><strong>beIN SPORTS</strong><div id="beinHome"></div></div><div class="sportbrand eight"><strong>ثمانية</strong><div id="eightHome"></div></div></div>
+<div class="sportgrid"><section class="sportbrand"><div class="sporthead"><strong>beIN SPORTS</strong><a href="live.html?sport=bein">عرض الكل ←</a></div><div id="beinHome" class="sportrow"></div></section><section class="sportbrand eight"><div class="sporthead"><strong>ثمانية</strong><a href="live.html?sport=thmanyah">عرض الكل ←</a></div><div id="eightHome" class="sportrow"></div></section></div>
 <p id="sportsStatus" role="status">جاري تحميل القنوات المتاحة…</p>
 </section>
   <div id="heroSlider" class="hero-slider" aria-roledescription="carousel"></div>
@@ -89,10 +95,9 @@
   const channels = demo ? [] : (library.channels || []).filter(c => c.live !== false && !(library.hiddenChannels || {})[c.id]);
   for (const [id, pattern] of [['beinHome', /be[\s._-]*in|بي[\s-]*ان|بي[\s-]*إن/i], ['eightHome', /ثمانية|ثمانيه|thmanyah|thamania/i]]) {
     const el = document.getElementById(id);
-    const matches = channels.filter(c => pattern.test(String(c.name || '')));
-    for (const c of matches.slice(0,8)) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = c.name;
-      b.addEventListener('click', () => TvproApp.openPlayer(c, library)); el.appendChild(b);
+    const matches = channels.filter(c => pattern.test(String(c.name || '')) && (id !== 'beinHome' || !/movie|cinema|drama|entertainment|أفلام/i.test(c.name)));
+    for (const c of matches.slice(0,12)) {
+      el.appendChild(TvproRows.card(c, item => TvproApp.openPlayer(item, library), {channel:true}));
     }
     if (!matches.length) { const p = document.createElement('p'); p.textContent = 'لا توجد قنوات متاحة من المصدر الحالي'; el.appendChild(p); }
   }
