@@ -54,9 +54,10 @@
 #sportsHome .sportrow .card{flex:0 0 145px;scroll-snap-align:start}
 #sportsHome a:focus-visible,#sportsHome button:focus-visible{outline:3px solid #49aaff;outline-offset:3px}
 #sportsHome #sportsStatus{font-size:.875rem;color:rgb(var(--muted))}
+#matchCenter{scroll-margin-top:100px;margin-top:22px}#matchCenter .matchhead{display:flex;align-items:center;justify-content:space-between;gap:8px}#matchDate{font-size:.78rem;color:rgb(var(--muted))}#matchCenter .matchleague{font-size:.9rem;margin:16px 0 8px;color:rgb(var(--muted));font-weight:700}#matchCenter .matchcard{background:rgb(var(--raised));border:1px solid var(--line);border-radius:17px;padding:14px;margin-bottom:9px}#matchCenter .matchteams{display:grid;grid-template-columns:1fr 72px 1fr;align-items:center;gap:5px;text-align:center}#matchCenter .matchteam{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:.85rem;font-weight:700}#matchCenter .matchteam img{width:40px;height:40px;object-fit:contain}#matchCenter .matchtime{font-weight:800;font-variant-numeric:tabular-nums}#matchCenter .matchmeta{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:10px;margin-top:12px;font-size:.78rem;flex-wrap:wrap}#matchCenter .matchwatch{background:#0057ff;border:0;color:white;border-radius:999px;padding:9px 14px;font:inherit;font-weight:700;text-decoration:none}#matchCenter .matchnote{color:rgb(var(--muted));font-size:.75rem}#sportsHome .sportgrid{gap:16px}#sportsHome .sportrow .card{flex-basis:136px}#sportsHome .sportrow .card__channel-num{display:none}
 </style>
-<div class="sporthero"><small>TV PRO • SPORTS</small><h1>مباريات اليوم</h1><p>جدول المباريات والقنوات الرياضية في مكان واحد.</p><div class="sportlinks"><a href="https://abu00salman.com/matches">جدول المباريات ↗</a><a href="live.html">البث المباشر</a></div></div>
-<div class="sportgrid"><section class="sportbrand"><div class="sporthead"><strong>beIN SPORTS</strong><a href="live.html?sport=bein">عرض الكل ←</a></div><div id="beinHome" class="sportrow"></div></section><section class="sportbrand eight"><div class="sporthead"><strong>ثمانية</strong><a href="live.html?sport=thmanyah">عرض الكل ←</a></div><div id="eightHome" class="sportrow"></div></section></div>
+<div class="sporthero"><small>TV PRO • SPORTS</small><h1>مباريات اليوم</h1><p>جدول المباريات والقنوات الرياضية في مكان واحد.</p><div class="sportlinks"><a href="#matchCenter">جدول المباريات ↓</a><a href="live.html">البث المباشر</a></div></div>
+<section id="matchCenter" aria-label="جدول المباريات"><div class="matchhead"><h2>جدول المباريات</h2><span id="matchDate"></span></div><div id="matchList" aria-live="polite"></div></section><div class="sportgrid"><section class="sportbrand"><div class="sporthead"><strong>beIN SPORTS</strong><a href="live.html?sport=bein">عرض الكل ←</a></div><div id="beinHome" class="sportrow"></div></section><section class="sportbrand eight"><div class="sporthead"><strong>ثمانية</strong><a href="live.html?sport=thmanyah">عرض الكل ←</a></div><div id="eightHome" class="sportrow"></div></section></div>
 <p id="sportsStatus" role="status">جاري تحميل القنوات المتاحة…</p>
 </section>
   <div id="heroSlider" class="hero-slider" aria-roledescription="carousel"></div>
@@ -86,10 +87,43 @@
 (async function () {
   const heroEl = document.getElementById('heroSlider');
   const rowsEl = document.getElementById('rows');
-  heroEl.classList.add('hero-skeleton', 'skeleton');
+  heroEl.hidden = true;
   TvproRows.skeletonRows(rowsEl, 4);
 
+
+  const scheduleFallback = {"day":"2026-12-07","leagues":[{"name":"دوري أبطال آسيا للنخبة","round":"الدوري — الجولة 6","matches":[{"home":"باختاكور","away":"تراكتور","time":"16:45","ch":"beIN SPORTS 2","com":"محمد نضال / سعود الـ…","fav":false},{"home":"القادسية","away":"الشمال","time":"19:00","ch":"beIN SPORTS 1","com":"علي سعيد الكعبي / خالد الـ…","fav":false},{"home":"الوصل","away":"الاتحاد","time":"19:00","ch":"beIN SPORTS 2","com":"أحمد البلوشي / سمير اليعقوبي","fav":false},{"home":"استقلال","away":"نفتشي","time":"21:15","ch":"beIN SPORTS 3","com":"عامر الخوذيري / منتصر الأزهري","fav":false},{"home":"الهلال","away":"العين","time":"21:15","ch":"beIN SPORTS 1","com":"حسن العيدروس / خليل البلوشي","fav":true},{"home":"السد","away":"القوة الجوية","time":"21:15","ch":"beIN SPORTS 2","com":"عبدالله الغامدي / أحمد الطيب","fav":false}]},{"name":"دوري روشن السعودي","round":"الجولة 10","matches":[{"home":"أبها","away":"الخلود","time":"16:40","ch":"ثمانية","com":"—","fav":false}]},{"name":"الدوري الإيطالي","round":"الجولة 14","matches":[{"home":"فينيزيا","away":"ساسولو","time":"20:30","ch":"STARZPLAY","com":"فيصل الهندي","fav":false},{"home":"فيورنتينا","away":"كالياري","time":"22:45","ch":"STARZPLAY","com":"أحمد الخير / إبراهيم الهشال","fav":false}]},{"name":"الدوري الإسباني","round":"الجولة 15","matches":[{"home":"إشبيلية","away":"ملقا","time":"23:00","ch":"beIN SPORTS 4","com":"أحمد فؤاد","fav":false}]}],"logos":{"الهلال":"local:logos/alhilal.jpg","نفتشي":"local:logos/neftchi.svg","الشمال":"local:logos/alshamal.svg","الأهلي":"local:logos/alahli.svg","العين":"local:logos/alain.svg","استقلال":"local:logos/esteghlal.svg","تراكتور":"local:logos/tractor.svg","الوصل":"local:logos/alwasl.svg","الاتحاد":"local:logos/alittihad.svg","باختاكور":"local:logos/pakhtakor.svg","القوة الجوية":"local:logos/alquwa.svg","الغرافة":"local:logos/algharafa.svg","برينتفورد":"local:logos/brentford.png","إيفرتون":"local:logos/everton.png","ليفانتي":"local:logos/levante.png","التشي":"local:logos/elche.png","مونزا":"local:logos/monza.png","فيورنتينا":"local:logos/fiorentina.png","شباب الأهلي":"local:logos/shababahli.svg","القادسية":"local:logos/qadsiah.svg","النصر":"local:logos/alnassr.svg","السد":"local:logos/alsadd.svg","غلطة سراي":"local:logos/galatasaray.png","أستون فيلا":"local:logos/astonvilla.png","بودو / غليمت":"local:logos/bodo.png","لاسك لينتس":"local:logos/lask.png","ريال مدريد":"local:logos/realmadrid.png","أيندهوفن":"local:logos/psv.png","مانشستر سيتي":"local:logos/mancity.png","نابولي":"local:logos/napoli.png","آرسنال":"local:logos/arsenal.png","بوروسيا دورتموند":"local:logos/dortmund.png","كومو":"local:logos/como.png","أيك أثينا":"local:logos/aek.png","فينورد":"local:logos/feyenoord.png","بورتو":"local:logos/porto.png","لايبزيغ":"local:logos/leipzig.png","لانس":"local:logos/lens.png","سلوفان":"local:logos/slovan.svg","ريال بيتيس":"local:logos/betis.png","إيست بنغال":"local:logos/eastbengal.svg","الحسين":"local:logos/alhussein.svg","الشرطة":"local:logos/alshorta.svg","الزوراء":"local:logos/alzawraa.svg","عجمان":"local:logos/ajman.svg","الاتفاق":"local:logos/ettifaq.svg","الدحيل":"local:logos/duhail.svg","نيوم":"local:logos/neom.svg","الفتح":"local:logos/fateh.svg","الرياض":"local:logos/alriyadh.svg","أبها":"local:logos/abha.svg","الشباب":"local:logos/alshabab.svg","كايرات":"local:logos/kairat.svg","ميالبي":"local:logos/mjallby.svg","أياكس أمستردام":"local:logos/ajax.png","ثون":"local:logos/thun.png","برايتون":"local:logos/brighton.png","كرايوفا":"local:logos/craiova.png","إيبيريا":"local:logos/iberia.svg","خيتافي":"local:logos/getafe.png","فرايبورغ":"local:logos/freiburg.png","تفينتي أنشخيده":"local:logos/twente.png","بوراك":"local:logos/borac.svg","أتالانتا":"local:logos/atalanta.png","سسكا صوفيا":"local:logos/cskasofia.svg","طرابزون سبور":"local:logos/trabzonspor.png","أولمبياكوس":"local:logos/olympiacos.svg","ميلان":"local:logos/milan.png","مارسيليا":"local:logos/marseille.png","ليفسكي":"local:logos/levski.svg","فيكتوريا بيلزن":"local:logos/plzen.png","بنفيكا":"local:logos/benfica.png","دينامو زغرب":"local:logos/dinamozagreb.svg","باير ليفركوزن":"local:logos/leverkusen.png","سالزبورغ":"local:logos/salzburg.png","أرارات أرمينيا":"local:logos/ararat.svg","سيلتا فيغو":"local:logos/celta.png","بورنموث":"local:logos/bournemouth.png","يوفنتوس":"local:logos/juventus.png","ليون":"local:logos/lyon.png","ليلستروم":"local:logos/lillestrom.png","سبارتا براغ":"local:logos/sparta.png","ألكمار":"local:logos/az.png","كريستال بالاس":"local:logos/palace.png","ريال سوسيداد":"local:logos/sociedad.png","سندرلاند":"local:logos/sunderland.png","بياليستوك":"local:logos/jagiellonia.svg","هوفنهايم":"local:logos/hoffenheim.png","شتورم غراتس":"local:logos/sturm.svg","تورينسي":"local:logos/torreense.svg","سيلتك":"local:logos/celtic.svg","نيميخن":"local:logos/nec.png","رين":"local:logos/rennes.svg","أوفي كريت":"local:logos/ofi.svg","أندرلخت":"local:logos/anderlecht.svg","الخلود":"local:logos/kholood.svg","الخليج":"local:logos/khaleej.svg","الفيحاء":"local:logos/fayha.svg","نوتنغهام":"local:logos/forest.svg","تشيلسي":"local:logos/chelsea.svg","راسينغ":"local:logos/racing.svg","بريست":"local:logos/brest.svg","باريس إف سي":"local:logos/parisfc.svg","فيردر بريمن":"local:logos/werder.svg","مونشنغلادباخ":"local:logos/gladbach.svg","فينيزيا":"local:logos/venezia.svg","بولونيا":"local:logos/bologna.svg","نيقوسيا":"local:logos/omonia.svg","الحزم":"local:logos/hazem.svg","التعاون":"local:logos/taawoun.svg","مانشستر يونايتد":"local:logos/manutd.svg","ليدز يونايتد":"local:logos/leeds.svg","كوفنتري سيتي":"local:logos/coventry.svg","إبسويتش":"local:logos/ipswich.svg","رايو فاليكانو":"local:logos/rayo.svg","أتلتيك بلباو":"local:logos/athletic.png","إلتشي":"local:logos/elche.png","أتلتيكو مدريد":"local:logos/atletico.svg","ألافيس":"local:logos/alaves.svg","فروسينوني":"local:logos/frosinone.svg","بارما":"local:logos/parma.svg","تورينو":"local:logos/torino.svg","لاتسيو":"local:logos/lazio.svg","إنتر ميلان":"local:logos/inter.svg","جنوى":"local:logos/genoa.svg","هامبورغ":"local:logos/hamburg.svg","بايرن ميونخ":"local:logos/bayern.svg","ماينتس":"local:logos/mainz.svg","يونيون برلين":"local:logos/union.svg","بادربورن":"local:logos/paderborn.svg","شالكه":"local:logos/schalke.svg","شتوتغارت":"local:logos/stuttgart.svg","فرانكفورت":"local:logos/frankfurt.svg","أنجيه":"local:logos/angers.svg","باريس سان جيرمان":"local:logos/psg.svg","لوريان":"local:logos/lorient.svg","لومان":"local:logos/lemans.svg","ليل":"local:logos/lille.svg","بالميراس":"local:logos/palmeiras.svg","استوديانتس":"local:logos/estudiantes.svg","ليفربول":"local:logos/liverpool.svg","نيوكاسل":"local:logos/newcastle.svg","فولهام":"local:logos/fulham.svg","توتنهام":"local:logos/tottenham.svg","ساسولو":"local:logos/sassuolo.svg","روما":"local:logos/roma.svg","موناكو":"local:logos/monaco.svg","لاكورونيا":"local:logos/deportivo.svg","برشلونة":"local:logos/barcelona.svg","إشبيلية":"local:logos/sevilla.svg","فنربخشة":"local:logos/fenerbahce.svg","أرضروم":"local:logos/erzurum.svg","ليتشي":"local:logos/lecce.svg","كالياري":"local:logos/cagliari.svg","بشكتاش":"local:logos/besiktas.png","فاماليكاو":"local:logos/famalicao.svg","إيطاليا":"local:logos/nt-italy.svg","طاجيكستان":"local:logos/nt-tajikistan.svg","كرواتيا":"local:logos/nt-croatia.svg","الأوروغواي":"local:logos/nt-uruguay.svg","البرازيل":"local:logos/nt-brazil.svg","موزمبيق":"local:logos/nt-mozambique.svg","بلجيكا":"local:logos/nt-belgium.svg","السعودية":"local:logos/nt-saudi.svg","المكسيك":"local:logos/nt-mexico.svg","الأرجنتين":"local:logos/nt-argentina.svg","إسبانيا":"local:logos/nt-spain.svg","أوزبكستان":"local:logos/nt-uzbekistan.svg","تشيلي":"local:logos/nt-chile.svg","المغرب":"local:logos/nt-morocco.svg","أيرلندا":"local:logos/nt-ireland.svg","تولوز":"local:logos/toulouse.svg","إسبانيول":"local:logos/espanyol.svg","مولودية الجزائر":"local:logos/mcalger.svg","الزمالك":"local:logos/zamalek.svg","الفيصلي":"local:logos/faisaly.svg","الدرعية":"local:logos/diriyah.svg"}};
+  const scheduleParse = function parse(raw){const part=raw.split("const TODAY = ")[1]?.split("/* 🗄️")[0];if(!part)throw Error("missing schedule");const day=part.match(/day:"(\d{4}-\d{2}-\d{2})"/)?.[1];const leagues=[];for(const l of part.matchAll(/\{id:"([^"]+)",name:"([^"]+)",round:"([^"]*)",icon:"[^"]*",color:"[^"]*",matches:\[([\s\S]*?)\]\s*\}/g)){const matches=[];for(const m of l[4].matchAll(/\{home:"([^"]+)",away:"([^"]+)",time:"(\d{2}:\d{2})",ch:"([^"]+)",com:"([^"]*)"([^}]*?)\}/g))matches.push({home:m[1],away:m[2],time:m[3],ch:m[4],com:m[5],fav:m[6].includes("fav:true")});leagues.push({name:l[2],round:l[3],matches});}const logos=JSON.parse(raw.match(/const LOGOS = (\{[^\n]+\});/)[1]);if(!day||!leagues.length)throw Error("empty schedule");return {day,leagues,logos};};
+  function drawMatches(data, lib) {
+    const list = document.getElementById('matchList'); list.replaceChildren();
+    const today = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    document.getElementById('matchDate').textContent = data.day + ' • توقيت السعودية';
+    const make=(tag,cls,value)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(value!=null)e.textContent=value;return e;};
+    if(data.day!==today)list.appendChild(make('p','matchnote','آخر جدول متاح؛ لم يتحدث جدول اليوم بعد.'));
+    const norm=s=>String(s||'').toLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const key=s=>{const n=norm(s); if(/be[\s._-]*in/.test(n)&&!/movie|cinema|drama|news|nba|free|max|extra/.test(n)){const m=n.match(/sports?\s*0*(\d{1,2})(?!\d)/);return m?'bein:'+Number(m[1]):'';}if(/ثمانية|ثمانيه|thmanyah|thamania/.test(n)){const m=n.match(/(?:ثمانية|ثمانيه|thmanyah|thamania)\s*(?:app\s*)?0*(\d{1,2})(?!\d)/);return m?'eight:'+Number(m[1]):'eight';}return '';};
+    for(const league of data.leagues){
+      list.appendChild(make('h3','matchleague',league.name+' · '+league.round));
+      for(const m of league.matches.slice().sort((a,b)=>a.time.localeCompare(b.time))){
+        const card=make('article','matchcard'), teams=make('div','matchteams');
+        const team=n=>{const t=make('div','matchteam');const logo=data.logos[n];if(typeof logo==='string'&&/^local:logos\/[\w.-]+\.(svg|png|jpg|webp)$/i.test(logo)){const img=make('img');img.alt='';img.loading='lazy';img.src='https://abu00salman.com/'+logo.slice(6);img.onerror=()=>img.remove();t.appendChild(img);}t.appendChild(make('span','',n));return t;};
+        const mid=make('div','matchtime',m.time);teams.append(team(m.home),mid,team(m.away));card.appendChild(teams);
+        const meta=make('div','matchmeta');meta.appendChild(make('span','',m.ch));
+        const k=key(m.ch), pool=lib&&lib.source!=='demo'?(lib.channels||[]):[];
+        const candidates=k?pool.filter(c=>c.live!==false&&!(lib.hiddenChannels||{})[c.id]&&key(c.name)===k):[];
+        candidates.sort((a,b)=>Number(/hevc|h265/i.test(a.name))-Number(/hevc|h265/i.test(b.name)));
+        if(candidates.length&&k!=='eight'){const btn=make('button','matchwatch','شاهد القناة');btn.type='button';btn.onclick=()=>TvproApp.openPlayer(candidates[0],lib);meta.appendChild(btn);}
+        else {const official=/bein/i.test(m.ch)?'https://connect.bein.com/':/ثمانية/.test(m.ch)?'https://thmanyah.com/':/starz/i.test(m.ch)?'https://starzplay.com/':null;if(official){const a=make('a','matchwatch','الناقل الرسمي');a.href=official;a.rel='noopener';meta.appendChild(a);}}
+        card.appendChild(meta);card.appendChild(make('div','matchnote',m.com||''));list.appendChild(card);
+      }
+    }
+  }
+  let matchData=scheduleFallback;
+  drawMatches(matchData,null);
+  const scheduleRequest=fetch('https://raw.githubusercontent.com/abu00salman/rm/main/matches.html',{cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined}).then(r=>{if(!r.ok)throw Error('schedule');return r.text()}).then(scheduleParse).catch(()=>scheduleFallback);
+
   const library = await TvproApp.getLibrary();
+  drawMatches(matchData,library);
+  scheduleRequest.then(data=>{matchData=data;drawMatches(data,library);});
   const status = document.getElementById('sportsStatus');
   const demo = library.source === 'demo';
   const channels = demo ? [] : (library.channels || []).filter(c => c.live !== false && !(library.hiddenChannels || {})[c.id]);
@@ -109,26 +143,6 @@
 
   const open = (item) => TvproApp.openItem(item, library);
   const play = (item) => TvproApp.openPlayer(item, library);
-
-  const heroItems = library.source === 'demo'
-    ? TvproDemo.heroItems()
-    : [...library.movies.slice(0, 4), ...library.series.slice(0, 3)];
-
-  // Best-effort: a real provider's own "logo" field is usually a vertical poster, not the
-  // wide landscape backdrop this hero wants. Fills ONLY item.heroBackdrop (hero.js's own
-  // fallback chain still tries item.logo, then the gradient panel, if this comes back empty)
-  // — never required, never fabricated, same gap-fill-only contract as title.js's own TMDB use.
-  if (library.source !== 'demo' && await TvproTmdb.isConfigured()) {
-    await Promise.all(heroItems.map(async (item) => {
-      try {
-        const extra = await TvproTmdb.enrich(item.kind, item.name, item.year);
-        if (extra && extra.backdrop) item.heroBackdrop = extra.backdrop;
-      } catch (_e) { /* best effort only */ }
-    }));
-  }
-
-  heroEl.classList.remove('hero-skeleton', 'skeleton');
-  TvproHero.createHeroSlider(heroEl, heroItems, play, open);
 
   rowsEl.innerHTML = '';
   const liveNow = library.channels.filter((c) => c.live !== false).slice(0, 12);
@@ -155,9 +169,9 @@
   TvproRows.row(rowsEl, 'home.live_now', liveNow, open, { channel: true });
   TvproRows.row(rowsEl, 'home.favorite_channels', favoriteChannels, open, { channel: true });
   TvproRows.row(rowsEl, 'nav.favorites', favoriteContent, open);
-  TvproRows.row(rowsEl, 'home.recent_added', [...library.movies].slice(0, 14), open);
-  TvproRows.row(rowsEl, 'nav.series', [...library.series].slice(0, 14), open);
-  if (library.anime && library.anime.length) TvproRows.row(rowsEl, 'nav.anime', library.anime.slice(0, 14), open);
+
+
+
 
   document.getElementById('quickSearch').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.value.trim()) location.href = 'search.html?q=' + encodeURIComponent(e.target.value.trim());
