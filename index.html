@@ -37,6 +37,22 @@
 </header>
 
 <main id="main">
+  <section id="sportsHome" aria-label="الرياضة" style="margin:16px 0 24px">
+<style>
+#sportsHome .sporthero{background:linear-gradient(125deg,#111c35,#164a45);color:#fff;border-radius:24px;padding:clamp(20px,5vw,48px);overflow:hidden}
+#sportsHome h1{font-size:clamp(28px,5vw,48px);margin:12px 0}#sportsHome p{line-height:1.7}
+#sportsHome .sportlinks,#sportsHome .sportgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+#sportsHome a,#sportsHome button{display:block;text-align:center;padding:14px;border-radius:14px;text-decoration:none;font:inherit;cursor:pointer;border:1px solid #ffffff35}
+#sportsHome .sportlinks a{background:#fff;color:#142338;font-weight:bold}
+#sportsHome .sportbrand{padding:20px;border-radius:18px;background:#472778;color:white}
+#sportsHome .sportbrand.eight{background:#dce5cc;color:#182c24}
+#sportsHome .sportbrand button{width:100%;margin-top:8px;background:transparent;color:inherit;border:1px solid currentColor}
+#sportsHome a:focus-visible,#sportsHome button:focus-visible{outline:3px solid #49aaff;outline-offset:3px}
+</style>
+<div class="sporthero"><small>TV PRO • SPORTS</small><h1>مباريات اليوم</h1><p>جدول المباريات والقنوات الرياضية في مكان واحد.</p><div class="sportlinks"><a href="https://abu00salman.com/matches">جدول المباريات ↗</a><a href="live.html">البث المباشر</a></div></div>
+<div class="sportgrid"><div class="sportbrand"><strong>beIN SPORTS</strong><div id="beinHome"></div></div><div class="sportbrand eight"><strong>ثمانية</strong><div id="eightHome"></div></div></div>
+<p id="sportsStatus" role="status">جاري تحميل القنوات المتاحة…</p>
+</section>
   <div id="heroSlider" class="hero-slider" aria-roledescription="carousel"></div>
   <div id="rows"></div>
 </main>
@@ -68,7 +84,23 @@
   TvproRows.skeletonRows(rowsEl, 4);
 
   const library = await TvproApp.getLibrary();
-  TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
+  const status = document.getElementById('sportsStatus');
+  const demo = library.source === 'demo';
+  const channels = demo ? [] : (library.channels || []).filter(c => c.live !== false && !(library.hiddenChannels || {})[c.id]);
+  for (const [id, pattern] of [['beinHome', /be[\s._-]*in|بي[\s-]*ان|بي[\s-]*إن/i], ['eightHome', /ثمانية|ثمانيه|thmanyah|thamania/i]]) {
+    const el = document.getElementById(id);
+    const matches = channels.filter(c => pattern.test(String(c.name || '')));
+    for (const c of matches.slice(0,8)) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = c.name;
+      b.addEventListener('click', () => TvproApp.openPlayer(c, library)); el.appendChild(b);
+    }
+    if (!matches.length) { const p = document.createElement('p'); p.textContent = 'لا توجد قنوات متاحة من المصدر الحالي'; el.appendChild(p); }
+  }
+  status.textContent = demo ? 'أضف مصدر بث مصرحاً به من الإعدادات لتشغيل القنوات.' : 'اختر قناة متاحة لبدء المشاهدة.';
+  if (demo) {
+    const a = document.createElement('a'); a.href = 'settings.html'; a.textContent = 'إعداد مصدر البث'; status.appendChild(a);
+    heroEl.hidden = true; rowsEl.hidden = true; heroEl.classList.remove('hero-skeleton','skeleton'); rowsEl.innerHTML = ''; return;
+  }
 
   const open = (item) => TvproApp.openItem(item, library);
   const play = (item) => TvproApp.openPlayer(item, library);
