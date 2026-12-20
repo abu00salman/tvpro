@@ -26,7 +26,16 @@
   }
   function create(opts) {
     const {video,raw,live,onState=()=>{},onTracks=()=>{}} = opts;
-    const candidates = buildCandidates(raw,live,opts.routes,opts.base || global.location.href);
+    const base=opts.base||global.location.href;
+    const primary=buildCandidates(raw,live,opts.routes,base);
+    const alternatives=(opts.alternatives||[]).flatMap(a=>buildCandidates(a.raw,live,a.routes,base));
+    // Prefer the original working route, then try another supported format before
+    // exhausting every proxy for a format the device may not be able to decode.
+    const merged=[];
+    for(let i=0;i<Math.max(primary.length,alternatives.length);i++){
+      if(primary[i])merged.push(primary[i]);if(alternatives[i])merged.push(alternatives[i]);
+    }
+    const candidates=merged.filter((v,i,a)=>a.findIndex(x=>x.url===v.url&&x.kind===v.kind)===i);
     let disposed=false, generation=0, timer=null, retryTimer=null, index=-1, attempt=null,
       engine=null, engineName='', state='idle', desired=true, switching=false, listener=null,
       resume=Number(opts.resume)||0, progress=-1, started=false, retryRound=0, failures=[];

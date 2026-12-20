@@ -43,7 +43,7 @@
   function similar(a, b) {
     const x = normalizeTitle(a).toLowerCase(), y = normalizeTitle(b).toLowerCase();
     if (!x || !y) return false;
-    return x === y || x.includes(y) || y.includes(x);
+    return x===y;
   }
 
   async function search(kind, title, year) {
@@ -64,7 +64,7 @@
       data = await res.json();
     } catch (_e) { return null; }
     const results = (data && data.results) || [];
-    const match = results.find((r) => similar(r.title || r.name, title)) || (year ? null : results[0]);
+    const match = results.find(r=>similar(r.title||r.name,title)||similar(r.original_title||r.original_name,title));
     return match || null;
   }
 

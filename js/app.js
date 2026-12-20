@@ -134,18 +134,17 @@
       if (result.ok) {
         const playlistId = result.playlist && result.playlist.id;
         const hiddenChannels = playlistId ? await global.TvproStorage.getHiddenChannels(playlistId) : {};
-        return {
+        const catalog=global.TvproCatalog.prepare(result);
+        const library={
           source: 'real',
           playlistId,
           secret: result.secret,
-          channels: result.channels,
-          movies: result.movies,
-          series: result.series,
-          anime: [], // the real schema has no separate anime bucket yet; items live inside movies/series groups
+          ...catalog,
           favorites: result.favorites,
           history: result.history,
           hiddenChannels,
         };
+        global.TvproCatalog.setContext(library);return library;
       }
     } catch (_e) { /* fall through to demo */ }
     const d = global.TvproDemo;
@@ -398,7 +397,15 @@
     let routes=[];try{routes=global.TvproGateway.routes(raw);}catch(_){}
     const h=historyEntry(item,library);
     const resume=!live&&h&&Number(h.position)>5&&Number(h.duration)-Number(h.position)>15 ? Number(h.position):0;
-    ctx.session=global.TvproStream.create({video,raw,live,routes,resume,onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
+    const alternatives=[];
+    if(live&&library?.xtream){
+      const ref=global.TvproCatalog.streamRef(item,library.xtream);
+      if(ref?.kind==='live'){
+        const alt=global.TvproCatalog.streamUrl(library.xtream,ref,/\.m3u8(?:[?#]|$)/i.test(raw)?'ts':'m3u8');
+        if(alt&&alt!==raw)try{alternatives.push({raw:alt,routes:global.TvproGateway.routes(alt)});}catch(_){}
+      }
+    }
+    ctx.session=global.TvproStream.create({video,raw,live,routes,alternatives,resume,onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
     // Save progress by playlist and episode, without storing source URLs or modifying subscriptions.
     if(library?.source==='real'&&library.playlistId&&!live){
       let lastTime=-1,lastWritten=0;

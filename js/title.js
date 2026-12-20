@@ -104,11 +104,12 @@
       else showMessage(tr('لا توجد حلقات في قائمة التشغيل لهذا المسلسل.','No episodes in the playlist for this series.'));
     }
     // Movie details must never block the play button or episode loading.
-    if(isXtream&&kind==='movie'&&item.xt?.id){
-      try{const d=await TvproXtream.getVodInfo(library.secret,item.xt.id);detail={...detail,...Object.fromEntries(Object.entries(d).filter(([,v])=>v!==undefined&&v!==''))};paintMeta();if(innerWidth>=768&&d.backdrop)paintImage();}catch(_){}
+    const movieRef=global.TvproCatalog.streamRef(item,library.xtream);
+    if(kind==='movie'&&movieRef?.kind==='movie'&&library.xtream){
+      try{const d=await TvproXtream.getVodInfo(library.xtream,movieRef.id);detail={...detail,...Object.fromEntries(Object.entries(d).filter(([,v])=>v!==undefined&&v!==''))};if(!item.logo&&d.poster)item.logo=global.TvproCatalog.http(d.poster,library.xtream.server);paintMeta();if(d.poster||d.backdrop)paintImage();}catch(_){}
     }
     try{
-      if(global.TvproTmdb&&await TvproTmdb.isConfigured()&&(!detail.plot||!detail.backdrop)){
+      if(global.TvproTmdb&&await TvproTmdb.isConfigured()&&(!item.logo||!detail.plot||!detail.backdrop)){
         const extra=await TvproTmdb.enrich(kind,item.name,detail.year);
         if(extra){if(!detail.plot)detail.plot=extra.plot;if(!detail.year)detail.year=extra.year;if(!detail.backdrop)detail.backdrop=extra.backdrop;if(!item.logo&&extra.poster){item.logo=extra.poster;paintImage();}if(!Number(item.rating)&&extra.rating)item.rating=extra.rating;paintMeta();}
       }

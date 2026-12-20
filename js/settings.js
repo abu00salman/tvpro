@@ -56,6 +56,23 @@
       currentEl.textContent = t('demo.badge');
     }
     await renderPlaylists();
+    const ar=TvproI18n.currentLocale()==='ar',tr=(a,b)=>ar?a:b;
+    if(library.playlistType==='m3u-url'&&library.xtream){
+      const panel=document.createElement('div');panel.className='settings-card source-upgrade';
+      const title=document.createElement('h3');title.textContent=tr('نسخة اشتراك محسّنة','Enhanced subscription');
+      const note=document.createElement('p');note.textContent=tr('رابطك يدعم تسجيل Xtream المحتمل. جرّب استيراد نسخة جديدة للحصول على الصور والتصنيفات والحلقات ودليل البرامج من المزود. لن نحذف قائمتك القديمة أو المفضلة.','Your M3U URL appears to support Xtream. Import a separate copy to retrieve provider artwork, categories, episodes and guide. The existing playlist and favorites remain untouched.');
+      const button=document.createElement('button');button.type='button';button.className='btn-primary';button.textContent=tr('استيراد كـ Xtream','Import as Xtream');
+      const status=document.createElement('p');status.className='eyebrow';status.setAttribute('role','status');
+      panel.append(title,note,button,status);document.getElementById('playlistList').after(panel);
+      button.addEventListener('click',async()=>{
+        button.disabled=true;status.textContent=tr('جارٍ جلب بيانات الاشتراك…','Fetching subscription catalogue…');
+        try{const secretPlain=library.xtream,lib=await TvproPlaylistImport.fetchXtreamLibrary(secretPlain);
+          if(!lib.channels.length&&!lib.movies.length&&!lib.series.length)throw new Error('empty');
+          await TvproStorage.createPlaylist({type:'xtream',name:'Xtream • TV Pro',secretPlain,...lib});
+          status.textContent=tr('تمت إضافة النسخة. جارٍ فتح الرئيسية…','Imported. Opening home…');location.href='index.html';
+        }catch(_){status.textContent=tr('لم يستجب المزود لطلب Xtream. قائمتك الأصلية ما زالت محفوظة.','The provider did not accept the Xtream request. Your original playlist is unchanged.');button.disabled=false;}
+      });
+    }
 
     const typeSel = document.getElementById('plType');
     const xtreamFields = document.getElementById('xtreamFields');
@@ -96,7 +113,7 @@
           const res = await TvproGateway.fetchWithFallback(url, {}, 15000);
           const text = await res.text();
           if (!/#EXTM3U|#EXTINF/i.test(text.slice(0, 4096))) throw new Error('not-m3u');
-          const lib = TvproPlaylistImport.parseM3U(text);
+          const lib = TvproPlaylistImport.parseM3U(text,url);
           if (!lib.channels.length && !lib.movies.length && !lib.series.length) throw new Error('empty');
           result = await TvproStorage.createPlaylist({ type: 'm3u-url', name, secretPlain: { type: 'm3u-url', url }, ...lib });
         }
@@ -108,7 +125,7 @@
         const msg = err && err.message === 'missing-fields' ? 'Please fill in every field.'
           : err && err.message === 'empty' ? 'No channels/movies/series were returned — check the login details.'
           : err && err.message === 'not-m3u' ? 'That URL did not return a valid M3U playlist.'
-          : 'Could not reach the server through any gateway. This sandbox has no outbound network to real IPTV providers, so this path is untested end-to-end here — try it on a real device.';
+          : 'Could not reach the provider. Check the server address and subscription details.';
         statusBox(statusEl, 'error', msg);
       } finally {
         submitBtn.disabled = false;

@@ -8,7 +8,19 @@
 (function (global) {
   'use strict';
 
-  function decode(s) { return TvproXtream.b64(s); }
+  function decode(s,plain) { return plain?String(s||''):TvproXtream.b64(s); }
+  function xmlTimestamp(value){const m=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*([+-])(\d{2})(\d{2}))?/.exec(value||'');if(!m)return NaN;const offset=m[7]?(m[7]==='+'?1:-1)*(Number(m[8])*60+Number(m[9])):0;return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000-offset*60;}
+  async function loadXml(url){
+    if(!/^https?:\/\//i.test(url||''))return new Map();
+    const r=await TvproGateway.fetchWithFallback(url,{},10000);
+    const reader=r.body?.getReader();if(!reader)return new Map();
+    let bytes=0,chunks=[],timer;
+    try{const read=async()=>{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>16000000)throw Error('guide-too-large');chunks.push(value);}};await Promise.race([read(),new Promise((_,rej)=>{timer=setTimeout(()=>rej(Error('timeout')),15000);})]);}finally{clearTimeout(timer);reader.cancel().catch(()=>{});}
+    const data=await new Blob(chunks).text(),doc=new DOMParser().parseFromString(data,'application/xml');if(doc.querySelector('parsererror'))throw Error('invalid-guide');
+    const map=new Map(),now=Date.now()/1000;
+    for(const p of doc.querySelectorAll('programme')){const id=p.getAttribute('channel'),start=xmlTimestamp(p.getAttribute('start')),stop=xmlTimestamp(p.getAttribute('stop'));if(!id||!Number.isFinite(start)||!Number.isFinite(stop)||stop<=start||stop<now-86400||start>now+172800)continue;if(!map.has(id))map.set(id,[]);map.get(id).push({start_timestamp:start,stop_timestamp:stop,title:p.querySelector('title')?.textContent||'',plain:true});}
+    return map;
+  }
 
   const SLOT_MIN = 30;           // minutes per header tick
   const PX_PER_MIN = window.innerWidth < 640 ? 2.4 : 4; // timeline horizontal scale (narrower on phones)
@@ -24,6 +36,7 @@
 
   function fmtTime(ts) { return new Date(ts * 1000).toLocaleTimeString(TvproI18n.currentLocale(), { hour: '2-digit', minute: '2-digit' }); }
 
+  global.TvproGuide={xmlTimestamp};
   document.addEventListener('DOMContentLoaded', async () => {
     const statusEl = document.getElementById('guideStatus');
     const sidebarEl = document.getElementById('epgSidebar');
@@ -43,20 +56,18 @@
     const library = await TvproApp.getLibrary();
     TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
     if (library.source === 'demo') { statusEl.textContent = ''; return; }
-    if (!library.secret || library.secret.type !== 'xtream') {
-      const notice = document.createElement('div');
-      notice.className = 'demo-banner';
-      notice.innerHTML = '<span>&#9432;</span><span>EPG currently works only with Xtream Codes sources (an M3U source does not carry enough data to match channels).</span>';
-      document.getElementById('main').prepend(notice);
-      statusEl.textContent = '';
-      return;
+    const ar=TvproI18n.currentLocale()==='ar',tr=(a,b)=>ar?a:b;
+    const secret=library.xtream;
+    const allChannels=(library.channels||[]).filter(c=>!library.hiddenChannels?.[c.id]).map(c=>({...c,epgRef:TvproCatalog.streamRef(c,secret)})).sort((a,b)=>(Number(a.number)||0)-(Number(b.number)||0));
+    if(!allChannels.length){statusEl.textContent=TvproI18n.t('search.empty');return;}
+    const xmlPromise=library.epgUrl&&allChannels.some(c=>c.tvgId)?loadXml(library.epgUrl).catch(()=>new Map()):Promise.resolve(new Map());
+    if((!secret||!allChannels.some(c=>c.epgRef))&&!library.epgUrl){
+      const notice=document.createElement('div');notice.className='demo-banner';
+      const wording=document.createElement('span');wording.textContent=tr('لا توجد بيانات دليل برامج متوافقة مع هذا المصدر. يمكنك تصفح القنوات وتشغيلها، أو إضافة اشتراك Xtream من الإعدادات.','No compatible guide data from this source. You can browse and play channels or add an Xtream subscription in Settings.');
+      const link=document.createElement('a');link.href='settings.html';link.textContent=tr('الإعدادات','Settings');notice.append(wording,link);document.getElementById('main').prepend(notice);
     }
+    statusEl.textContent=allChannels.length+' '+TvproI18n.t('guide.channels_count');
 
-    const allChannels = (library.channels || []).filter((c) => c.xt).sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
-    if (!allChannels.length) { statusEl.textContent = TvproI18n.t('search.empty'); return; }
-    statusEl.textContent = allChannels.length + ' ' + TvproI18n.t('guide.channels_count');
-
-    const secret = library.secret;
     const programCache = new Map(); // channel id -> program list (raw epg_listings)
     let selectedChannel = null;
     let windowStart = Math.floor(Date.now() / 1000 / (SLOT_MIN * 60)) * (SLOT_MIN * 60) - SLOT_MIN * 60; // half a slot before "now", floored to the slot grid
@@ -101,15 +112,15 @@
         const img = document.createElement('img');
         img.alt = '';
         previewLogo.appendChild(img);
-        TvproRows.loadImageWithFallback(img, channel.logo, () => { previewLogo.innerHTML = '<span style="font-size:.625rem;font-weight:700;">' + channel.name.slice(0, 3) + '</span>'; });
+        TvproRows.loadImageWithFallback(img, channel.logo, () => { previewLogo.textContent=channel.name.slice(0,3); });
       } else {
-        previewLogo.innerHTML = '<span style="font-size:.625rem;font-weight:700;">' + channel.name.slice(0, 3) + '</span>';
+        previewLogo.textContent=channel.name.slice(0,3);
       }
       previewTitle.textContent = channel.name + (channel.number != null ? ' · #' + channel.number : '');
       if (program) {
         const start = Number(program.start_timestamp), stop = Number(program.stop_timestamp);
         previewMeta.textContent = fmtTime(start) + ' – ' + fmtTime(stop);
-        previewDesc.textContent = decode(program.title) || TvproI18n.t('guide.no_program');
+        previewDesc.textContent = decode(program.title,program.plain) || TvproI18n.t('guide.no_program');
       } else {
         previewMeta.textContent = '';
         previewDesc.textContent = TvproI18n.t('guide.no_program');
@@ -155,10 +166,8 @@
       const chCell = document.createElement('button');
       chCell.type = 'button';
       chCell.className = 'epg-channel-cell';
-      chCell.innerHTML =
-        '<span class="epg-channel-cell__logo"></span>' +
-        '<span><span class="epg-channel-cell__name">' + ch.name + '</span>' +
-        (ch.number != null ? '<span class="epg-channel-cell__num"> #' + ch.number + '</span>' : '') + '</span>';
+      chCell.innerHTML='<span class="epg-channel-cell__logo"></span><span><span class="epg-channel-cell__name"></span><span class="epg-channel-cell__num"></span></span>';
+      chCell.querySelector('.epg-channel-cell__name').textContent=ch.name;chCell.querySelector('.epg-channel-cell__num').textContent=ch.number!=null?' #'+ch.number:'';
       const logoSlot = chCell.querySelector('.epg-channel-cell__logo');
       if (ch.logo) {
         const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy';
@@ -185,7 +194,8 @@
       row._track = track;
       row._load = () => limiter(async () => {
         try {
-          const items = programCache.get(ch.id) || await TvproXtream.getSimpleDataTable(secret, ch.xt.id);
+          let items=programCache.get(ch.id);
+          if(!items){const xml=await xmlPromise;items=xml.get(ch.tvgId);if(!items&&secret&&ch.epgRef){items=await TvproXtream.getSimpleDataTable(secret,ch.epgRef.id);if(!items.length)items=await TvproXtream.getShortEpg(secret,ch.epgRef.id,10);}items=items||[];}
           programCache.set(ch.id, items);
           renderProgramsInTrack(row);
         } catch (_e) {
@@ -212,7 +222,7 @@
         block.className = 'epg-prog';
         block.style.cssText = positionStyle(start, stop);
         if (live) block.setAttribute('aria-current', 'true');
-        block.innerHTML = '<span class="epg-prog__title">' + (decode(it.title) || '—') + '</span><span class="epg-prog__time">' + fmtTime(start) + '</span>';
+        block.innerHTML='<span class="epg-prog__title"></span><span class="epg-prog__time"></span>';block.firstChild.textContent=decode(it.title,it.plain)||'—';block.lastChild.textContent=fmtTime(start);
         block.addEventListener('click', (e) => { e.stopPropagation(); showPreview(ch, it); });
         track.appendChild(block);
       });
@@ -222,7 +232,7 @@
     function observeRow(row) {
       if (!observer) {
         observer = new IntersectionObserver((entries) => {
-          entries.forEach((e) => { if (e.isIntersecting) { e.target._load(); } });
+          entries.forEach((e) => { if (e.isIntersecting) { observer.unobserve(e.target); e.target._load(); } });
         }, { root: document.querySelector('.epg-grid-wrap'), rootMargin: '400px' });
       }
       observer.observe(row);
@@ -230,6 +240,7 @@
 
     let currentRows = [];
     function renderGrid(list) {
+      observer?.disconnect();
       gridEl.innerHTML = '';
       gridEl.appendChild(renderHeader());
       currentRows = list.map((ch) => renderRow(ch));

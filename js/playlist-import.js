@@ -49,7 +49,7 @@
   }
 
   async function categoryMap(secret, action) {
-    const list = await TvproXtream.api(secret, action);
+    const list = await TvproXtream.api(secret, action, '', Array.isArray);
     const map = new Map();
     (Array.isArray(list) ? list : []).forEach((c) => map.set(String(c.category_id || ''), truncate(c.category_name || '', 80)));
     return map;
@@ -58,9 +58,9 @@
   async function fetchXtreamLibrary(secret) {
     const origin = TvproXtream.serverOrigin(secret.server);
     const [liveCats, liveList, vodCats, vodList, seriesCats, seriesList] = await Promise.all([
-      categoryMap(secret, 'get_live_categories'), TvproXtream.api(secret, 'get_live_streams'),
-      categoryMap(secret, 'get_vod_categories'), TvproXtream.api(secret, 'get_vod_streams'),
-      categoryMap(secret, 'get_series_categories'), TvproXtream.api(secret, 'get_series'),
+      categoryMap(secret, 'get_live_categories'), TvproXtream.api(secret, 'get_live_streams', '', Array.isArray),
+      categoryMap(secret, 'get_vod_categories'), TvproXtream.api(secret, 'get_vod_streams', '', Array.isArray),
+      categoryMap(secret, 'get_series_categories'), TvproXtream.api(secret, 'get_series', '', Array.isArray),
     ]);
 
     const channels = (Array.isArray(liveList) ? liveList : []).flatMap((e, n) => {
@@ -77,7 +77,8 @@
       const id = e.stream_id; if (!id) return [];
       return [{
         kind: 'movie', id: 'm:' + id, name: truncate(e.name || '', 100),
-        group: vodCats.get(String(e.category_id || '')) || '', logo: resolveUrl(e.stream_icon, origin),
+        group: vodCats.get(String(e.category_id || '')) || '', logo: resolveUrl(e.stream_icon || e.cover || e.movie_image, origin),
+        year: e.year || undefined, genre: e.genre || undefined, plot: e.plot || undefined,
         rating: e.rating != null && e.rating !== '' ? Number(e.rating) : null,
         addedAt: Number(e.added) ? Number(e.added) * 1000 : Date.now(),
         xt: { kind: 'movie', id, ext: e.container_extension || 'mp4' },
@@ -90,7 +91,7 @@
       return [{
         kind: 'series', id: 's:' + id, xtSeriesId: id, seasons: [],
         name: truncate(e.name || '', 100), group: seriesCats.get(String(e.category_id || '')) || '',
-        logo: resolveUrl(e.cover, origin), plot: e.plot || undefined, genre: e.genre || undefined,
+        logo: resolveUrl(e.cover || e.cover_big || e.stream_icon, origin), plot: e.plot || undefined, genre: e.genre || undefined,
         rating: e.rating != null && e.rating !== '' ? Number(e.rating) : null,
         year: e.releaseDate ? Number(String(e.releaseDate).slice(0, 4)) : undefined,
         backdrop: resolveUrl(backdrop, origin), addedAt: Number(e.last_modified) ? Number(e.last_modified) * 1000 : Date.now(),
@@ -132,58 +133,45 @@
    *  VOD file extension, no episode pattern), or a series episode (episode pattern in the
    *  title — grouped into one series per distinct inferred series name). See the heuristics
    *  comment above for exactly how and why. */
-  function parseM3U(text) {
-    const lines = text.split(/\r?\n/);
-    const channels = [];
-    const movies = [];
-    const seenMovieKeys = new Set(); // dedup: same title under different quality/language tags
-    const seenChannelKeys = new Set(); // dedup: the exact same name+url repeated in the playlist
-    const seriesMap = new Map(); // series name -> { name, group, logo, seasonsMap: Map(season -> episodes[]) }
-    let pending = null;
-    let n = 0, mN = 0;
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line) continue;
-      if (line.startsWith('#EXTINF')) {
-        const name = line.split(',').pop().trim();
-        const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
-        const groupMatch = line.match(/group-title="([^"]*)"/i);
-        const numMatch = line.match(/tvg-chno="([^"]*)"/i);
-        pending = { name, logo: logoMatch ? logoMatch[1] : undefined, group: groupMatch ? groupMatch[1] : '', number: numMatch ? Number(numMatch[1]) : undefined };
-      } else if (!line.startsWith('#') && pending) {
-        const isVodFile = VOD_EXT.test(line);
-        const ep = isVodFile ? parseEpisode(pending.name) : null;
-        if (ep && ep.series) {
-          const key = ep.series.toLowerCase();
-          if (!seriesMap.has(key)) seriesMap.set(key, { name: ep.series, group: pending.group || '', logo: pending.logo, seasonsMap: new Map() });
-          const s = seriesMap.get(key);
-          if (!s.seasonsMap.has(ep.season)) s.seasonsMap.set(ep.season, []);
-          s.seasonsMap.get(ep.season).push({ season: ep.season, number: ep.episode, title: ep.rest || ('Episode ' + ep.episode), url: line });
-        } else if (isVodFile) {
-          const key = titleDedupKey(pending.name);
-          if (!key || !seenMovieKeys.has(key)) {
-            if (key) seenMovieKeys.add(key);
-            mN += 1;
-            movies.push({ kind: 'movie', id: 'm3u:m:' + mN, name: pending.name || 'Movie ' + mN, group: pending.group || '', logo: pending.logo, rating: null, addedAt: Date.now() - mN, url: line });
-          }
-        } else {
-          const key = (pending.name || '').trim().toLowerCase() + '|' + line;
-          if (!seenChannelKeys.has(key)) {
-            seenChannelKeys.add(key);
-            n += 1;
-            channels.push({ kind: 'channel', id: 'm3u:c:' + n, name: pending.name || 'Channel ' + n, group: pending.group || '', logo: pending.logo, number: pending.number || n, url: line });
-          }
-        }
-        pending = null;
+  function parseM3U(text,base) {
+    const channels=[],movies=[],seriesMap=new Map(),seen=new Set();
+    let pending=null,epgUrl;
+    const attrsOf=line=>Object.fromEntries([...line.matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s,]+))/g)].map(m=>[m[1].toLowerCase(),m[2]??m[3]??m[4]]));
+    for(const raw of String(text).split(/\r?\n/)){
+      const line=raw.trim();if(!line)continue;
+      if(line.startsWith('#EXTM3U')){
+        const a=attrsOf(line);epgUrl=resolveUrl(a['x-tvg-url']||a['url-tvg']||a['tvg-url'],base);continue;
+      }
+      if(line.startsWith('#EXTINF')){
+        const a=attrsOf(line);
+        // Commas in quoted attributes and movie titles must not truncate the name.
+        const separator=line.match(/^#EXTINF:(?:[^,"']|"[^"]*"|'[^']*')*,/i);
+        const name=(separator?line.slice(separator[0].length):a['tvg-name']||'').trim();
+        pending={name:name||a['tvg-name']||'',logo:resolveUrl(a['tvg-logo']||a.logo,base),group:a['group-title']||'',number:Number(a['tvg-chno'])||undefined,tvgId:a['tvg-id']||undefined};
+        continue;
+      }
+      if(line.startsWith('#EXTGRP:')&&pending){if(!pending.group)pending.group=line.slice(8).trim();continue;}
+      if(line.startsWith('#')||!pending)continue;
+      const url=resolveUrl(line,base),i=pending;pending=null;
+      if(!url||!/^https?:/i.test(url))continue;
+      const key=i.name+'|'+url;if(seen.has(key))continue;seen.add(key);
+      const path=new URL(url).pathname,seriesPath=/\/series\/[^/]+\/[^/]+\/[^/]+$/i.test(path),moviePath=/\/movie\/[^/]+\/[^/]+\/[^/]+$/i.test(path);
+      const isVod=VOD_EXT.test(url)||seriesPath||moviePath;
+      const ep=(isVod||/\bS\d{1,2}E\d{1,3}\b/i.test(i.name))?parseEpisode(i.name):null;
+      if(ep&&ep.series){
+        const k=ep.series.toLowerCase()+'|'+i.group;
+        if(!seriesMap.has(k))seriesMap.set(k,{name:ep.series,group:i.group,logo:i.logo,seasonsMap:new Map()});
+        const s=seriesMap.get(k);if(!s.logo&&i.logo)s.logo=i.logo;
+        if(!s.seasonsMap.has(ep.season))s.seasonsMap.set(ep.season,[]);
+        s.seasonsMap.get(ep.season).push({season:ep.season,number:ep.episode,title:ep.rest||'Episode '+ep.episode,url});
+      }else if(isVod){
+        movies.push({kind:'movie',id:'m3u:m:'+(movies.length+1),...i,name:i.name||'Movie '+(movies.length+1),addedAt:Date.now()-movies.length,url});
+      }else{
+        channels.push({kind:'channel',id:'m3u:c:'+(channels.length+1),...i,name:i.name||'Channel '+(channels.length+1),number:i.number||channels.length+1,url});
       }
     }
-    let sN = 0;
-    const series = [...seriesMap.values()].map((s) => {
-      sN += 1;
-      const seasons = [...s.seasonsMap.entries()].sort((a, b) => a[0] - b[0]).map(([number, episodes]) => ({ number, episodes: episodes.sort((a, b) => a.number - b.number) }));
-      return { kind: 'series', id: 'm3u:s:' + sN, name: s.name, group: s.group, logo: s.logo, seasons, addedAt: Date.now() - sN };
-    });
-    return { channels, movies, series };
+    const series=[...seriesMap.values()].map((s,n)=>({kind:'series',id:'m3u:s:'+(n+1),name:s.name,group:s.group,logo:s.logo,addedAt:Date.now()-n,seasons:[...s.seasonsMap].sort(([a],[b])=>a-b).map(([number,episodes])=>({number,episodes:episodes.sort((a,b)=>a.number-b.number)}))}));
+    return {channels,movies,series,epgUrl};
   }
 
   global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, truncate, resolveUrl, titleDedupKey };

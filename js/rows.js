@@ -23,13 +23,18 @@
    *  as-is with no proxying, matching posterUrl()'s own behavior above. */
   function loadImageWithFallback(img, rawUrl, onFail) {
     if (!rawUrl) { onFail(); return; }
-    const routes = /^https?:\/\//i.test(rawUrl) && global.TvproGateway ? global.TvproGateway.routes(rawUrl) : [rawUrl];
+    let routes=[rawUrl];
+    if(/^https?:\/\//i.test(rawUrl)&&global.TvproGateway){
+      try{const proxies=global.TvproGateway.routes(rawUrl);routes=/^https:/i.test(rawUrl)?[rawUrl,...proxies]:proxies;}catch(_){}
+    }
+    routes=[...new Set(routes)];
     let idx = 0;
     function tryNext() {
       if (idx >= routes.length) { onFail(); return; }
       img.src = routes[idx++];
     }
     img.addEventListener('error', tryNext);
+    img.addEventListener('load',()=>img.removeEventListener('error',tryNext),{once:true});
     tryNext();
   }
 
@@ -60,13 +65,28 @@
       else span.textContent = name;
       poster.prepend(span);
     }
+    let enriched=false;
+    function enrichIfVisible(){
+      if(enriched||isChannel||!global.TvproCatalog)return;
+      enriched=true;
+      const run=()=>global.TvproCatalog.artwork(item).then(url=>{
+        if(!url||!poster.isConnected||url===item.logo)return;
+        const img=document.createElement('img');img.alt='';img.decoding='async';
+        poster.prepend(img);loadImageWithFallback(img,url,()=>img.remove());
+        img.addEventListener('load',()=>{poster.querySelector('.poster-fallback')?.remove();poster.removeAttribute('data-fallback');},{once:true});
+      });
+      if(typeof IntersectionObserver==='function'){
+        const obs=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){obs.disconnect();run();}},{rootMargin:'120px'});
+        obs.observe(poster);
+      }else run();
+    }
     if (item.logo) {
       const img = document.createElement('img');
       img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
       poster.appendChild(img);
-      loadImageWithFallback(img, item.logo, showFallback);
+      loadImageWithFallback(img, item.logo, ()=>{showFallback();enrichIfVisible();});
     } else {
-      showFallback();
+      showFallback();enrichIfVisible();
     }
     if (item.kind === 'channel') {
       // The channel-tile layout already reads as "this is a live channel" on its own (logo

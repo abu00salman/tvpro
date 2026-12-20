@@ -45,9 +45,10 @@
   }
 
   async function getVodInfo(secret, vodId) {
-    const data = await api(secret, 'get_vod_info', '&vod_id=' + encodeURIComponent(vodId));
+    const data = await api(secret, 'get_vod_info', '&vod_id=' + encodeURIComponent(vodId),d=>!!(d?.info||d?.movie_data));
     const info = (data && data.info) || {};
     return {
+      poster: info.movie_image || info.cover_big || info.cover || data?.movie_data?.stream_icon,
       plot: info.plot || info.description || undefined,
       genre: info.genre || undefined,
       duration: Number(info.duration_secs) || undefined,

@@ -18,8 +18,8 @@
       TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
       const all = (library[type] || []).slice();
 
-      const genreField = all.some((i) => i.genre) ? 'genre' : 'group';
-      const genres = uniqueSorted(all.map((i) => i[genreField]));
+      const categoryFor=i=>i.group||i.genre||'';
+      const genres=uniqueSorted(all.map(categoryFor));
       const years = uniqueSorted(all.map((i) => i.year)).sort((a, b) => b - a);
       const platforms = uniqueSorted(all.map((i) => i.platform));
 
@@ -44,6 +44,7 @@
       bar.appendChild(sortSel);
 
       const gridEl = document.getElementById('grid');
+      const count=document.createElement('p');count.className='eyebrow catalog-count';count.setAttribute('aria-live','polite');gridEl.before(count);
       const emptyEl = document.getElementById('emptyState');
 
       // Live TV only: lets the user hide dead/unwanted channels out of the grid, and switch
@@ -93,7 +94,7 @@
         const eight = /ثمانية|ثمانيه|thmanyah|thamania|thmany[a-z]*/i;
         if (sportsFilter?.value) items = items.filter(i => { const label = normalize(i.name + ' ' + (i.group || '')); return sportsFilter.value === 'bein' ? bein.test(label) && !/movie|cinema|drama|entertainment|أفلام/.test(label) : sportsFilter.value === 'thmanyah' ? eight.test(label) : bein.test(label) || eight.test(label) || /sport|رياض|كورة|football/.test(label); });
         if (channelSearch?.value.trim()) items = items.filter(i => normalize(i.name).includes(normalize(channelSearch.value.trim())));
-        if (genreSel && genreSel.value) items = items.filter((i) => i[genreField] === genreSel.value);
+        if (genreSel && genreSel.value) items = items.filter((i) => categoryFor(i) === genreSel.value);
         if (yearSel && yearSel.value) items = items.filter((i) => String(i.year) === yearSel.value);
         if (platformSel && platformSel.value) items = items.filter((i) => i.platform === platformSel.value);
         items = items.slice().sort((a, b) => sortSel.value === 'az' ? a.name.localeCompare(b.name) : (b.addedAt || 0) - (a.addedAt || 0) || (b.year || 0) - (a.year || 0));
@@ -102,7 +103,8 @@
           const hidden = library.hiddenChannels || {};
           items = items.filter((i) => showingHidden ? !!hidden[i.id] : !hidden[i.id]);
         }
-        if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; emptyEl.textContent = (type === 'channels' && showingHidden) ? TvproI18n.t('live.no_hidden') : TvproI18n.t('search.empty'); return; }
+        count.textContent=items.length.toLocaleString(ar?'ar':'en')+' '+(ar?(type==='channels'?'قناة':'عنوان'):(type==='channels'?'channels':'titles'));
+        if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; emptyEl.textContent = (type === 'channels' && showingHidden) ? TvproI18n.t('live.no_hidden') : (type==='anime'&&!all.length?(ar?'لا توجد عناصر مصنّفة أنمي في اشتراكك. تحقق من تصنيفات المزود أو استورد نسخة Xtream.':'No titles classified as anime in this subscription. Check provider categories or import an Xtream copy.'):TvproI18n.t('search.empty')); return; }
         emptyEl.style.display = 'none';
         const open = (item) => TvproApp.openItem(item, library);
         const channelOpts = type === 'channels' ? {

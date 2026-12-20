@@ -59,7 +59,7 @@
         if (myGen !== generation) return; // a newer keystroke superseded this run — drop it
         try {
           const buckets = searchLibrary(library, q);
-          const items = activeTab === 'all' ? [...buckets.movie, ...buckets.series, ...buckets.anime, ...buckets.live] : buckets[activeTab];
+          const items = activeTab === 'all' ? [...new Map([...buckets.movie,...buckets.series,...buckets.anime,...buckets.live].map(i=>[i.kind+':'+i.id,i])).values()] : buckets[activeTab];
           if (!items.length) { resultsEl.innerHTML = stateHtml('search.empty'); return; }
           resultsEl.innerHTML = '';
           resultsEl.className = 'grid-posters';

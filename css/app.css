@@ -748,3 +748,34 @@ body.player-open { overflow:hidden; overscroll-behavior:none; }
  .player-bottom-actions button { width:32px;height:32px; }
  .player-message { padding:10px 15px;gap:5px; }
 }
+
+/* TV Pro compatibility — comfortable Mac/desktop browsing, no clipped phone filters. */
+.filter-bar{flex-wrap:wrap;overflow:visible}
+.filter-bar>select{flex:1 1 148px;max-width:100%;min-width:0}
+.filter-bar>input{flex:1 1 220px;max-width:100%;min-width:0}
+.filter-bar>button{max-width:100%;white-space:normal}
+.filter-bar>select:first-of-type{flex-grow:2}
+.source-upgrade h3{margin:0 0 8px;font-size:17px}
+.source-upgrade p{color:rgb(var(--muted));line-height:1.65}
+.card__poster[data-fallback]:not(:has(.brand-fallback)){background:linear-gradient(145deg,rgb(var(--surface)),rgb(var(--fg)/.08));color:rgb(var(--muted));border:1px solid var(--line)}
+.card__poster[data-fallback] .poster-fallback:not(.brand-fallback){color:rgb(var(--muted))}
+.catalog-source{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:rgb(var(--muted));font-size:13px;margin:0 0 16px}
+.catalog-source a{color:rgb(var(--accent));font-weight:650}
+@media(min-width:1024px){
+ .tvx-header{padding-inline:clamp(20px,3.2vw,56px)}
+ main{max-width:1680px;padding-inline:clamp(24px,3.2vw,58px)}
+ .tvx-nav a{font-size:14px}
+ .grid-posters{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:24px 16px}
+ .grid-posters.grid-posters--channels{grid-template-columns:repeat(auto-fill,minmax(154px,1fr))}
+ .row-scroll .card{width:clamp(146px,12vw,195px)}
+ .row-scroll .card--channel{width:clamp(148px,13vw,200px)}
+ .row-head h2{font-size:21px}.card__title{font-size:14px}
+ .card__meta{font-size:12px}
+ .row-scroll{scrollbar-width:thin;scrollbar-color:rgb(var(--fg)/.18) transparent}
+}
+@media(max-width:600px){
+ .filter-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .filter-bar>input,.filter-bar>select:only-child{grid-column:1/-1}
+ .filter-bar>select,.filter-bar>button,.filter-bar>input{width:100%;min-width:0;max-width:100%}
+ .filter-bar input{font-size:16px}
+}
