@@ -61,7 +61,7 @@
       generation++; clearTimer();
       if(listener) video.removeEventListener('error',listener);
       listener=null;
-      if(engine) { try { if(engine.unload) engine.unload(); if(engine.detachMediaElement) engine.detachMediaElement(); engine.destroy(); } catch(_){} engine=null; }
+      if(engine) { const old=engine; engine=null; for(const method of ['unload','detachMediaElement','destroy']) { try { if(typeof old[method]==='function') old[method](); } catch(_){} } }
       try {video.pause();video.removeAttribute('src');video.load();}catch(_){}
       onTracks(null);
     }
@@ -96,7 +96,7 @@
         else {desired=false;emit('error',failures.at(-1)||'source');return;}
       }
       attempt=candidates[index]; const gen=++generation;
-      engineName=attempt.kind; progress=-1; desired=true; switching=false;
+      engineName=attempt.kind; progress=-1; started=false; desired=true; switching=false;
       emit('loading');
       const failed=(reason)=>{if(!disposed && gen===generation)fail(reason||'media');};
       listener=()=>failed(video.error?.code===4?'unsupported':video.error?.code===3?'decode':'media');
@@ -144,7 +144,8 @@
     if(global.document)on(global.document,'visibilitychange',()=>{if(!visible())clearTimer();else if(desired&&(video.readyState<3||video.paused))arm();});
     function start(){if(!candidates.length){desired=false;emit('error','source');return;}next();}
     function retry(){
-      if(disposed)return;remember();switching=true;clearTimeout(retryTimer);resetMedia();
+      if(disposed)return;
+      if(!candidates.length){desired=false;emit('error','source');return;}remember();switching=true;clearTimeout(retryTimer);resetMedia();
       index=-1;retryRound=0;failures=[];switching=false;desired=true;next();
     }
     function destroy(){
