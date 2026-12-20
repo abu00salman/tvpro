@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><title>TV Pro — Playback check</title><link rel="stylesheet" href="../css/app.css?v=playback2"></head>
+<body><main>
+<a class="tvx-logo" href="../index.html"><span class="dot"></span>TV Pro</a>
+<h1>اختبار المشغل</h1>
+<p>فيديو اختبار مولّد محليًا، مدته 12 ثانية. لا يحتاج إلى اشتراك أو بوابة بث.</p>
+<button class="btn-primary" id="sample">تشغيل فيديو MP4</button>
+<button class="filter-select" id="missing">اختبار معالجة الخطأ</button>
+</main>
+<script src="../js/i18n.js?v=cinema2"></script>
+<script src="../js/gateway.js"></script>
+<script src="../js/stream-engine.js?v=playback2"></script>
+<script src="../js/app.js?v=playback2"></script>
+<script>
+const demo={source:'demo',channels:[],movies:[],series:[],history:{},favorites:{}};
+document.getElementById('sample').onclick=()=>TvproApp.openPlayer({kind:'movie',id:'self-test',name:'TV Pro · MP4 test',url:location.origin+'/tests/playback-sample.mp4'},demo);
+document.getElementById('missing').onclick=()=>TvproApp.openPlayer({kind:'movie',id:'bad-test',name:'TV Pro · Error test',url:location.origin+'/tests/missing-sample.mp4'},demo);
+</script></body></html>

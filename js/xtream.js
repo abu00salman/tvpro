@@ -16,27 +16,24 @@
     try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : 'http://' + t).origin; } catch (_e) { return t.replace(/\/+$/, ''); }
   }
 
-  async function timed(url, ms) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), ms || 10000);
-    try { return { r: await fetch(url, { signal: ctl.signal, cache: 'no-store' }) }; }
-    catch (e) { return { err: e }; }
-    finally { clearTimeout(timer); }
-  }
-
-  /** Same one-gateway-at-a-time-until-one-answers loop as epg.html's xtreamApi(), reusing
-   *  gateway.js's via() for the actual URL building so both pages share one convention. */
-  async function api(secret, action, extraQuery) {
+  async function api(secret, action, extraQuery, validate) {
     const base = new URL(serverOrigin(secret.server) + '/player_api.php');
     base.searchParams.set('username', secret.username);
     base.searchParams.set('password', secret.password);
     if (action) base.searchParams.set('action', action);
-    let url = base.toString();
-    if (extraQuery) url += extraQuery;
-    for (const gw of global.TvproGateway.GATEWAYS) {
-      const res = await timed(global.TvproGateway.via(gw, url), 10000);
-      if (res.err || !res.r.ok) continue;
-      try { return await res.r.json(); } catch (_e) { continue; }
+    const url = base.toString() + (extraQuery || '');
+    // Respect the same custom gateway setting used for playback, and bound both the
+    // response headers and JSON body. Never expose API credentials in error text.
+    for (const route of global.TvproGateway.routes(url)) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 9000);
+      try {
+        const res = await fetch(route, {signal:ctl.signal,cache:'no-store'});
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data == null || (validate && !validate(data))) continue;
+        return data;
+      } catch (_) {} finally {clearTimeout(timer);}
     }
     throw new Error('xtream-unavailable');
   }
@@ -59,25 +56,36 @@
     };
   }
 
+  function normalizeSeasons(data) {
+    const grouped = new Map();
+    const add = (ep, seasonHint) => {
+      if (!ep || typeof ep !== 'object') return;
+      const id = ep.id ?? ep.stream_id ?? ep.episode_id;
+      if (id == null || id === '') return;
+      const season = Number(ep.season ?? ep.season_number ?? seasonHint) || 1;
+      const number = Number(ep.episode_num ?? ep.episode_number ?? ep.number) || 0;
+      const info=ep.info||{};
+      const ext=String(ep.container_extension||'mp4').replace(/^\./,'');
+      const item={id:String(id),season,number,title:ep.title||ep.name||'',thumbnail:info.movie_image,
+        duration:Number(info.duration_secs)||undefined,xt:{kind:'series',id,ext}};
+      if (!grouped.has(season)) grouped.set(season,[]);
+      grouped.get(season).push(item);
+    };
+    const all=data?.episodes;
+    if (!all || typeof all !== 'object') return [];
+    const looksLikeEpisode=e=>e&&typeof e==='object'&&(e.id!=null||e.stream_id!=null||e.episode_id!=null);
+    const visit=(value,season)=>{
+      if(looksLikeEpisode(value)){add(value,season);return;}
+      if(value&&typeof value==='object')Object.values(value).forEach(ep=>{if(looksLikeEpisode(ep))add(ep,season);});
+    };
+    if(Array.isArray(all)&&all.some(looksLikeEpisode)) all.forEach(ep=>add(ep,1));
+    else for(const [season,episodes] of Object.entries(all)) visit(episodes,season);
+    return [...grouped].sort(([a],[b])=>a-b).map(([number,episodes])=>({number,episodes:episodes.sort((a,b)=>a.number-b.number)}));
+  }
   async function getSeriesInfo(secret, seriesId) {
-    const data = await api(secret, 'get_series_info', '&series_id=' + encodeURIComponent(seriesId));
-    const out = [];
-    for (const [season, episodes] of Object.entries((data && data.episodes) || {})) {
-      const list = (Array.isArray(episodes) ? episodes : Object.values(episodes || {})).flatMap((ep) => {
-        const info = ep.info || {};
-        if (!ep.id) return [];
-        return [{
-          season: Number(season) || 1,
-          number: Number(ep.episode_num) || 0,
-          title: ep.title || '',
-          thumbnail: info.movie_image,
-          duration: Number(info.duration_secs) || undefined,
-          xt: { kind: 'series', id: ep.id, ext: ep.container_extension || 'mp4' },
-        }];
-      });
-      if (list.length) out.push({ number: Number(season) || 1, episodes: list });
-    }
-    return out.sort((a, b) => a.number - b.number);
+    if(seriesId==null||seriesId==='')throw new Error('missing-series-id');
+    const data = await api(secret,'get_series_info','&series_id='+encodeURIComponent(seriesId),d=>d&&typeof d==='object'&&d.episodes&&typeof d.episodes==='object');
+    return normalizeSeasons(data);
   }
 
   async function getShortEpg(secret, streamId, limit) {
@@ -95,5 +103,5 @@
     return (data && data.user_info) || null;
   }
 
-  global.TvproXtream = { serverOrigin, api, b64, getVodInfo, getSeriesInfo, getShortEpg, getSimpleDataTable, getAccountInfo };
+  global.TvproXtream = { serverOrigin, api, b64, getVodInfo, getSeriesInfo, normalizeSeasons, getShortEpg, getSimpleDataTable, getAccountInfo };
 })(window);

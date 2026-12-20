@@ -208,270 +208,228 @@
   }
   function isHiddenChannel(item, library) { return !!(library.hiddenChannels && library.hiddenChannels[item.id]); }
 
-  // ---- Player chrome + settings panel ----
+  // ---- Unified playback interface ----
   let playerEls = null;
+  let writeQueue=Promise.resolve();
+  const ar = () => global.TvproI18n.currentLocale()==='ar';
+  const tr = (a,e) => ar()?a:e;
+  const icons = {
+    close:'<path d="m6 6 12 12M18 6 6 18"/>', play:'<path fill="currentColor" stroke="none" d="M8 5v14l12-7z"/>',
+    pause:'<path stroke-width="3" d="M9 5v14M15 5v14"/>', prev:'<path d="m15 5-7 7 7 7"/>', next:'<path d="m9 5 7 7-7 7"/>',
+    sound:'<path d="M3 9v6h4l5 4V5L7 9zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>',
+    mute:'<path d="M3 9v6h4l5 4V5L7 9zM16 9l5 6m0-6-5 6"/>',
+    pip:'<rect x="3" y="4" width="18" height="15" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
+    fullscreen:'<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>',
+    settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/>',
+    replay:'<path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/>'
+  };
+  function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';}
+  function button(action, sym, label, cls='') {return '<button type="button" class="'+cls+'" data-action="'+action+'" aria-label="'+label+'">'+icon(sym)+'</button>';}
   function ensurePlayerShell() {
     if (playerEls) return playerEls;
-    const shell = document.createElement('div');
-    shell.className = 'player-shell';
-    shell.innerHTML =
-      '<div class="player-topbar">' +
-      '  <button type="button" data-action="close" aria-label="Close">&#10005;</button>' +
-      '  <button type="button" class="player-chbtn" data-action="prevch" aria-label="Previous channel" style="display:none"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M15 5l-7 7 7 7z"/></svg></button>' +
-      '  <h3 data-el="title"></h3>' +
-      '  <button type="button" class="player-chbtn" data-action="nextch" aria-label="Next channel" style="display:none"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M9 5l7 7-7 7z"/></svg></button>' +
-      '  <button type="button" data-action="pip" aria-label="Picture in Picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="3" y="4" width="18" height="14" rx="1.5"/><rect x="12" y="11" width="7" height="5" rx="1" fill="currentColor"/></svg></button>' +
-      '  <button type="button" data-action="fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg></button>' +
-      '  <button type="button" data-action="settings" aria-label="Settings">&#9881;</button>' +
-      '</div>' +
-      '<video playsinline></video>' +
-      '<div class="settings-panel" data-el="panel"></div>';
+    const shell=document.createElement('div');shell.className='player-shell';
+    shell.setAttribute('role','dialog');shell.setAttribute('aria-modal','true');shell.setAttribute('aria-label',tr('مشغل TV Pro','TV Pro player'));
+    shell.innerHTML='<video playsinline preload="metadata"></video>'+
+      '<div class="player-topbar">'+button('close','close',tr('إغلاق','Close'))+
+      '<div class="player-heading"><h3 data-el="title"></h3><span data-el="format"></span></div>'+
+      button('pip','pip',tr('صورة داخل صورة','Picture in picture'))+
+      button('fullscreen','fullscreen',tr('ملء الشاشة','Fullscreen'))+
+      button('settings','settings',tr('إعدادات التشغيل','Playback settings'))+'</div>'+
+      '<div class="player-center">'+
+      button('prevch','prev',tr('القناة السابقة','Previous channel'),'player-chbtn')+
+      '<button type="button" data-action="back10" class="player-skip" aria-label="'+tr('رجوع 10 ثوانٍ','Back 10 seconds')+'">↶<small>10</small></button>'+
+      button('toggle','play',tr('تشغيل','Play'),'player-big-play')+
+      '<button type="button" data-action="forward10" class="player-skip" aria-label="'+tr('تقديم 10 ثوانٍ','Forward 10 seconds')+'">↷<small>10</small></button>'+
+      button('nextch','next',tr('القناة التالية','Next channel'),'player-chbtn')+'</div>'+
+      '<div class="player-message" role="status" aria-live="polite" hidden><span class="player-spinner" aria-hidden="true"></span><strong data-el="status"></strong><small data-el="status-detail"></small><button type="button" data-action="retry" hidden>'+tr('إعادة المحاولة','Try again')+'</button></div>'+
+      '<div class="player-bottom"><div class="player-timeline"><input type="range" data-el="seek" min="0" max="1000" value="0" aria-label="'+tr('موضع التشغيل','Playback position')+'" disabled><div class="player-times"><span data-el="time">0:00</span><span data-el="duration">0:00</span></div></div>'+
+      '<div class="player-bottom-row"><span class="player-live" hidden><i></i>'+tr('بث مباشر','LIVE')+'</span><span data-el="metrics"></span><div class="player-bottom-actions">'+button('mute','sound',tr('كتم الصوت','Mute'))+button('restart','replay',tr('إعادة التشغيل','Reconnect'))+'</div></div></div>'+
+      '<div class="settings-panel" data-el="panel" hidden></div>';
     document.body.appendChild(shell);
-    const video = shell.querySelector('video');
-    const panel = shell.querySelector('[data-el="panel"]');
-    const titleEl = shell.querySelector('[data-el="title"]');
-    const pipBtn = shell.querySelector('[data-action="pip"]');
-    const fsBtn = shell.querySelector('[data-action="fullscreen"]');
-    const prevChBtn = shell.querySelector('[data-action="prevch"]');
-    const nextChBtn = shell.querySelector('[data-action="nextch"]');
-    shell.querySelector('[data-action="close"]').addEventListener('click', () => closePlayer());
-    shell.querySelector('[data-action="settings"]').addEventListener('click', () => panel.classList.toggle('open'));
-    // Only shown when the browser actually supports it (Safari/iOS has pictureInPictureEnabled
-    // but needs webkitSetPresentationMode on some versions; both are checked, never assumed).
-    if (!(document.pictureInPictureEnabled || (video.webkitSupportsPresentationMode && video.webkitSetPresentationMode))) {
-      pipBtn.remove();
-    } else {
-      pipBtn.addEventListener('click', async () => {
-        try {
-          if (document.pictureInPictureElement) { await document.exitPictureInPicture(); }
-          else if (video.webkitSetPresentationMode) { video.webkitSetPresentationMode(video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture'); }
-          else { await video.requestPictureInPicture(); }
-        } catch (_e) { /* user gesture/availability races — no PiP is a no-op, not an error screen */ }
-      });
+    const q=(s)=>shell.querySelector(s), action=(a)=>q('[data-action="'+a+'"]'), el=(a)=>q('[data-el="'+a+'"]');
+    const video=q('video'),panel=el('panel'), titleEl=el('title'), seek=el('seek');
+    const els={shell,video,panel,titleEl,prevChBtn:action('prevch'),nextChBtn:action('nextch'),action,el,seek,ctx:null};
+    let hideTimer=null, seeking=false;
+    function showChrome(){shell.classList.remove('chrome-hidden');clearTimeout(hideTimer);if(els.ctx?.state==='playing' && panel.hidden && !shell.contains(document.activeElement)) hideTimer=setTimeout(()=>shell.classList.add('chrome-hidden'),3300);}
+    function showForState(){shell.classList.remove('chrome-hidden');clearTimeout(hideTimer);if(els.ctx?.state==='playing'&&panel.hidden)hideTimer=setTimeout(()=>{if(panel.hidden&&els.ctx?.state==='playing')shell.classList.add('chrome-hidden');},3300);}
+    els.showChrome=showForState;
+    els.cancelHide=()=>clearTimeout(hideTimer);
+    function clock(sec){sec=Math.max(0,Math.floor(Number(sec)||0));const mi=Math.floor(sec/60),ss=String(sec%60).padStart(2,'0');return mi>=60?Math.floor(mi/60)+':'+String(mi%60).padStart(2,'0')+':'+ss:mi+':'+ss;}
+    function sync(){
+      const ctx=els.ctx;if(!ctx)return;
+      const finite=Number.isFinite(video.duration)&&video.duration>0;
+      seek.disabled=ctx.live||!finite;
+      if(!seeking)seek.value=finite?Math.round((video.currentTime/video.duration)*1000):0;
+      seek.style.setProperty('--p',(Number(seek.value)/10)+'%');
+      el('time').textContent=clock(video.currentTime);el('duration').textContent=finite?clock(video.duration):'—';
+      const h=video.videoHeight,w=video.videoWidth;
+      el('metrics').textContent=(h&&w ? w+' × '+h : '')+(ctx.engine?' · '+ctx.engine:'');
+      const playing=!video.paused&&!video.ended&&ctx.state!=='error';
+      action('toggle').innerHTML=icon(playing?'pause':'play');action('toggle').setAttribute('aria-label',playing?tr('إيقاف مؤقت','Pause'):tr('تشغيل','Play'));
+      action('mute').innerHTML=icon(video.muted?'mute':'sound');action('mute').setAttribute('aria-label',video.muted?tr('إلغاء الكتم','Unmute'):tr('كتم الصوت','Mute'));
     }
-    fsBtn.addEventListener('click', () => {
-      try {
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (shell.requestFullscreen) shell.requestFullscreen();
-        else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen(); // iPhone Safari: only the <video> itself can go fullscreen
-      } catch (_e) {}
+    els.sync=sync;
+    ['timeupdate','durationchange','loadedmetadata','play','pause','volumechange','resize','ended'].forEach(n=>video.addEventListener(n,sync));
+    function toggle(){const c=els.ctx;if(!c?.session)return;if(c.state==='error'){c.session.retry();return;}if(c.state==='ended'){video.currentTime=0;c.session.play();}else if(video.paused)c.session.play();else c.session.pause();showForState();}
+    action('toggle').addEventListener('click',toggle);
+    action('retry').addEventListener('click',()=>els.ctx?.session?.retry());
+    action('restart').addEventListener('click',()=>els.ctx?.session?.retry());
+    action('close').addEventListener('click',closePlayer);
+    action('mute').addEventListener('click',()=>{video.muted=!video.muted;showForState();});
+    const jump=(n)=>{if(els.ctx&&!els.ctx.live&&Number.isFinite(video.duration)) video.currentTime=Math.max(0,Math.min(video.duration,video.currentTime+n));showForState();};
+    action('back10').addEventListener('click',()=>jump(-10));action('forward10').addEventListener('click',()=>jump(10));
+    seek.addEventListener('input',()=>{seeking=true;seek.style.setProperty('--p',(Number(seek.value)/10)+'%');if(Number.isFinite(video.duration))el('time').textContent=clock(video.duration*Number(seek.value)/1000);showChrome();});
+    seek.addEventListener('change',()=>{if(Number.isFinite(video.duration)&&!seek.disabled)video.currentTime=video.duration*Number(seek.value)/1000;seeking=false;showForState();});
+    action('settings').addEventListener('click',()=>{panel.hidden=!panel.hidden;panel.classList.toggle('open',!panel.hidden);action('settings').setAttribute('aria-expanded',String(!panel.hidden));showForState();});
+    video.addEventListener('click',()=>{if(!panel.hidden){panel.hidden=true;panel.classList.remove('open');}else if(shell.classList.contains('chrome-hidden'))showForState();else if(els.ctx?.state==='playing'){shell.classList.add('chrome-hidden');clearTimeout(hideTimer);}else showForState();});
+    shell.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')showChrome();});
+    shell.addEventListener('focusin',()=>{shell.classList.remove('chrome-hidden');clearTimeout(hideTimer);});
+    shell.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){if(!panel.hidden){panel.hidden=true;panel.classList.remove('open');}else closePlayer();return;}
+      if(e.target.matches('input,select,button'))return;
+      if(e.key===' '){e.preventDefault();toggle();}else if(e.key==='ArrowLeft')jump(-10);else if(e.key==='ArrowRight')jump(10);
     });
-    playerEls = { shell, video, panel, titleEl, prevChBtn, nextChBtn };
-    return playerEls;
-  }
-
-  function buildSettingsPanel(panel, item, ctx) {
-    const t = global.TvproI18n.t;
-    panel.innerHTML = '';
-    function section(labelKey, rowsHtml) {
-      const h = document.createElement('h4'); h.textContent = t(labelKey); panel.appendChild(h);
-      const d = document.createElement('div'); d.innerHTML = rowsHtml; panel.appendChild(d);
-    }
-    // Quality: only populated once hls.js reports real manifest levels (ctx.levels). Never fabricated.
-    if (ctx && ctx.levels && ctx.levels.length) {
-      const opts = ['<option value="-1">' + t('player.auto') + '</option>']
-        .concat(ctx.levels.map((lv, i) => '<option value="' + i + '">' + (lv.height ? lv.height + 'p' : lv.bitrate + 'bps') + '</option>'));
-      section('player.quality', '<div class="settings-option"><span>' + t('player.quality') + '</span><select data-el="quality">' + opts.join('') + '</select></div>');
-      panel.querySelector('[data-el="quality"]').addEventListener('change', (e) => { if (ctx.hls) ctx.hls.currentLevel = Number(e.target.value); });
-    } else {
-      section('player.quality', '<div class="settings-empty">' + t('player.auto') + '</div>');
-    }
-    // Subtitles / audio tracks: only shown when the source actually exposes them.
-    if (ctx && ctx.subtitleTracks && ctx.subtitleTracks.length) {
-      const opts = ['<option value="-1">' + t('player.off') + '</option>'].concat(ctx.subtitleTracks.map((tr, i) => '<option value="' + i + '">' + (tr.name || tr.lang || i) + '</option>'));
-      section('player.subtitle', '<div class="settings-option"><span>' + t('player.subtitle') + '</span><select data-el="subs">' + opts.join('') + '</select></div>');
-      panel.querySelector('[data-el="subs"]').addEventListener('change', (e) => { if (ctx.hls) ctx.hls.subtitleTrack = Number(e.target.value); });
-    }
-    if (ctx && ctx.audioTracks && ctx.audioTracks.length > 1) {
-      const opts = ctx.audioTracks.map((tr, i) => '<option value="' + i + '">' + (tr.name || tr.lang || i) + '</option>');
-      section('player.audio', '<div class="settings-option"><span>' + t('player.audio') + '</span><select data-el="audio">' + opts.join('') + '</select></div>');
-      panel.querySelector('[data-el="audio"]').addEventListener('change', (e) => { if (ctx.hls) ctx.hls.audioTrack = Number(e.target.value); });
-    }
-    // Sleep timer: a local UI feature, always real regardless of source.
-    section('player.sleep', '<div class="settings-option"><span>' + t('player.sleep') + '</span><select data-el="sleep">' +
-      '<option value="0">' + t('player.off') + '</option><option value="15">15m</option><option value="30">30m</option><option value="60">60m</option></select></div>');
-    panel.querySelector('[data-el="sleep"]').addEventListener('change', (e) => {
-      clearTimeout(global.__tvproSleepTimer);
-      const mins = Number(e.target.value);
-      if (mins > 0) global.__tvproSleepTimer = setTimeout(() => closePlayer(), mins * 60000);
-    });
-  }
-
-  /** Only a .m3u8 URL is an HLS playlist. Everything else (Xtream `.ts`, M3U direct links with
-   *  no extension, a bare content-type) is the raw, continuous MPEG-TS this project's providers
-   *  actually serve — same split diag.html uses when sniffing stream bytes. Live TV never carries
-   *  a query string that could hide a different real extension, so this check stays simple. */
-  function isHlsUrl(raw) { return /\.m3u8(\?|#|$)/i.test(raw); }
-
-  function destroyEngine(ctx) {
-    if (ctx.cancelStallWatch) { ctx.cancelStallWatch(); }
-    if (ctx.hls) { try { ctx.hls.destroy(); } catch (_e) {} ctx.hls = null; }
-    if (ctx.mpegts) { try { ctx.mpegts.destroy(); } catch (_e) {} ctx.mpegts = null; }
-  }
-
-  /** Attaches the right playback engine and walks the gateway fallback chain (TvproGateway.routes)
-   *  on a fatal error, instead of hard-coding GATEWAYS[0] with no fallback at all. HLS keeps using
-   *  hls.js (or native HLS on Safari); raw MPEG-TS — the format this project's M3U provider actually
-   *  sends, and what iPhone/Safari has no native support for at all — goes through mpegts.js, which
-   *  since 1.8.x also drives iOS 17.1+'s ManagedMediaSource. */
-  const STALL_TIMEOUT_MS = 15000;
-
-  function attachStream(els, item, ctx, raw) {
-    const routes = global.TvproGateway.routes(raw);
-    const useHls = isHlsUrl(raw), live = item.kind === 'channel';
-    const video = els.video;
-    let idx = 0, rounds = 0, generation = 0, timer, retryTimer, stopped = false;
-    let nativeError = null, switching = false;
-    const status = document.createElement('div');
-    status.className = 'stream-status'; status.setAttribute('role','status');
-    els.shell.appendChild(status);
-    function message(t) { status.textContent = t; status.hidden = !t; }
-    function clear() { clearTimeout(timer); }
-    function arm() { if (stopped || video.paused && video.readyState >= 2) return; if (timer) return; timer = setTimeout(() => { timer = null; if (!video.paused || video.readyState < 2) retry(); }, STALL_TIMEOUT_MS); }
-    function ready() { clear(); timer = null; message(''); }
-    function cleanupEngine() {
-      generation++;
-      if (nativeError) video.removeEventListener('error',nativeError);
-      nativeError = null;
-      if (ctx.hls) { try { ctx.hls.destroy(); } catch(e) {} ctx.hls = null; }
-      if (ctx.mpegts) { try { ctx.mpegts.destroy(); } catch(e) {} ctx.mpegts = null; }
-      video.pause(); video.removeAttribute('src'); video.load();
-    }
-    function retry() {
-      if (stopped || switching) return;
-      switching = true; clear(); timer = null;
-      message('Reconnecting… / إعادة الاتصال');
-      cleanupEngine();
-      retryTimer = setTimeout(() => { switching = false; next(); }, 650);
-    }
-    function next() {
-      if (stopped) return;
-      if (idx >= routes.length) {
-        if (live && rounds++ < 1 && routes.length) idx = 0;
-        else { message('تعذر تشغيل المصدر • أغلق المشغل وحاول مجدداً'); return; }
-      }
-      const url = routes[idx++], gen = ++generation;
-      const failed = () => { if (!stopped && gen === generation) retry(); };
-      message('Loading… / جاري التشغيل');
-      ctx.levels = []; ctx.audioTracks = []; ctx.subtitleTracks = [];
+    const pip=action('pip');
+    if(!(document.pictureInPictureEnabled||(video.webkitSupportsPresentationMode&&video.webkitSetPresentationMode)))pip.hidden=true;
+    pip.addEventListener('click',async()=>{try{
+      if(document.pictureInPictureElement)await document.exitPictureInPicture();
+      else if(video.webkitSetPresentationMode)video.webkitSetPresentationMode(video.webkitPresentationMode==='picture-in-picture'?'inline':'picture-in-picture');
+      else if(video.requestPictureInPicture)await video.requestPictureInPicture();
+    }catch(_){showForState();}});
+    action('fullscreen').addEventListener('click',async()=>{
       try {
-        if (useHls && video.canPlayType('application/vnd.apple.mpegurl')) {
-          nativeError = failed; video.addEventListener('error', nativeError);
-          video.src = url;
-        } else if (useHls && global.Hls && global.Hls.isSupported()) {
-          const hls = new global.Hls({lowLatencyMode:false,maxBufferLength:30,backBufferLength:20});
-          ctx.hls = hls;
-          hls.on(global.Hls.Events.MANIFEST_PARSED, () => {
-            if (gen !== generation || stopped) return;
-            ctx.levels = hls.levels; ctx.audioTracks = hls.audioTracks; ctx.subtitleTracks = hls.subtitleTracks;
-            buildSettingsPanel(els.panel,item,ctx); video.play().catch(()=>{});
-          });
-          hls.on(global.Hls.Events.ERROR, (_,data) => { if(data.fatal) failed(); });
-          hls.loadSource(url); hls.attachMedia(video);
-        } else if (!useHls && global.mpegts && global.mpegts.isSupported()) {
-          const player = global.mpegts.createPlayer({type:'mpegts',isLive:live,url},{enableWorker:true,liveBufferLatencyChasing:false,enableStashBuffer:true});
-          ctx.mpegts = player; player.on(global.mpegts.Events.ERROR,failed);
-          player.attachMediaElement(video); player.load();
-        } else {
-          nativeError = failed; video.addEventListener('error',nativeError); video.src = url;
-        }
-        video.play().catch(()=>{}); arm();
-      } catch(e) { failed(); }
-    }
-    video.addEventListener('waiting',arm);
-    video.addEventListener('stalled',arm);
-    video.addEventListener('playing',ready);
-    video.addEventListener('timeupdate',ready);
-    ctx.cancelStallWatch = () => {
-      stopped = true; generation++; clear(); clearTimeout(retryTimer);
-      if (nativeError) video.removeEventListener('error',nativeError);
-      video.removeEventListener('waiting',arm); video.removeEventListener('stalled',arm);
-      video.removeEventListener('playing',ready); video.removeEventListener('timeupdate',ready);
-      status.remove();
-    };
-    next();
+        if(document.fullscreenElement){await document.exitFullscreen();return;}
+        if(shell.requestFullscreen){try{await shell.requestFullscreen();return;}catch(_){}}
+        if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();
+      }catch(_){}
+    });
+    video.addEventListener('webkitbeginfullscreen',()=>{video.controls=true;});
+    video.addEventListener('webkitendfullscreen',()=>{video.controls=false;showForState();});
+    playerEls=els;return els;
   }
 
-  function buildStreamUrl(item, secret) {
-    // M3U-sourced items carry their own direct URL (same convention as diag.html's
-    // channelUrl()) — no credentials to assemble, the URL is already playable as-is.
-    if (item.url) return item.url;
-    if (!secret || secret.type !== 'xtream' || !item.xt) return null;
-    const origin = (() => { try { const t = secret.server.trim(); return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : 'http://' + t).origin; } catch (_e) { return secret.server; } })();
-    return origin + '/' + item.xt.kind + '/' + encodeURIComponent(secret.username) + '/' + encodeURIComponent(secret.password) + '/' + item.xt.id + '.' + item.xt.ext;
+  function buildSettingsPanel(els,ctx,tracks) {
+    const {panel,video}=els;
+    panel.replaceChildren();
+    const header=document.createElement('div');header.className='player-panel-header';
+    const title=document.createElement('h3');title.textContent=tr('إعدادات التشغيل','Playback settings');
+    const close=document.createElement('button');close.type='button';close.className='player-panel-close';close.innerHTML=icon('close');close.setAttribute('aria-label',tr('إغلاق الإعدادات','Close settings'));
+    close.addEventListener('click',()=>{panel.hidden=true;panel.classList.remove('open');els.action('settings').setAttribute('aria-expanded','false');els.showChrome();});
+    header.append(title,close);panel.append(header);
+    function setting(name,options,value,onChange){
+      const label=document.createElement('label');label.className='settings-option'; const span=document.createElement('span');span.textContent=name;
+      if(!options.length){const empty=document.createElement('small');empty.textContent=tr('غير متاح للمصدر','Not available');label.append(span,empty);panel.append(label);return;}
+      const select=document.createElement('select');options.forEach(([val,name])=>select.add(new Option(name,String(val))));select.value=String(value);select.addEventListener('change',()=>onChange(select.value));label.append(span,select);panel.append(label);
+    }
+    const hls=tracks?.hls;
+    const quality=hls?.levels||[];
+    setting(tr('الجودة','Quality'),quality.length?[[-1,tr('تلقائي','Auto')],...quality.map((lv,i)=>[i,lv.height?lv.height+'p':Math.round((lv.bitrate||0)/1000)+' kbps'])]:[['auto',tr('تلقائي حسب المصدر','Source / auto')]],hls?hls.currentLevel:'auto',v=>{if(hls)hls.currentLevel=Number(v);});
+    const nativeText=Array.from(video.textTracks||[]).filter(t=>t.kind==='subtitles'||t.kind==='captions');
+    const subtitles=hls?.subtitleTracks?.length?hls.subtitleTracks:nativeText;
+    setting(tr('الترجمة','Subtitles'),subtitles.length?[[-1,tr('إيقاف','Off')],...subtitles.map((t,i)=>[i,t.name||t.label||t.lang||t.language||String(i+1)])]:[],hls?hls.subtitleTrack:nativeText.findIndex(t=>t.mode==='showing'),v=>{if(hls&&hls.subtitleTracks.length)hls.subtitleTrack=Number(v);else nativeText.forEach((t,i)=>t.mode=i===Number(v)?'showing':'disabled');});
+    const nativeAudio=Array.from(video.audioTracks||[]),audio=hls?.audioTracks?.length?hls.audioTracks:nativeAudio;
+    setting(tr('الصوت','Audio'),audio.map((t,i)=>[i,t.name||t.label||t.lang||t.language||String(i+1)]),hls?hls.audioTrack:nativeAudio.findIndex(t=>t.enabled),v=>{if(hls&&hls.audioTracks.length)hls.audioTrack=Number(v);else nativeAudio.forEach((t,i)=>t.enabled=i===Number(v));});
+    setting(tr('حجم الصورة','Picture fit'),[['contain',tr('ملاءمة','Fit')],['cover',tr('ملء','Fill')]],ctx.fit||'contain',v=>{ctx.fit=v;video.style.objectFit=v;});
+    if(!ctx.live)setting(tr('سرعة التشغيل','Playback speed'),[0.5,0.75,1,1.25,1.5,2].map(v=>[v,v+'×']),video.playbackRate,v=>video.playbackRate=Number(v));
+    setting(tr('مؤقت النوم','Sleep timer'),[[0,tr('إيقاف','Off')],[15,'15m'],[30,'30m'],[60,'60m']],ctx.sleep||0,v=>{ctx.sleep=Number(v);clearTimeout(ctx.sleepTimer);if(ctx.sleep)ctx.sleepTimer=setTimeout(closePlayer,ctx.sleep*60000);});
   }
 
-  /** Previous/next channel controls (TiviMate-style channel surfing): only shown while the
-   *  thing currently open is a live channel, cycling through the same number-sorted channel
-   *  list the Live TV/EPG pages already use. Re-wired on every openPlayer() call (not once in
-   *  ensurePlayerShell) since the "next" item depends on which channel is open now. */
-  function wireChannelNav(els, item, library) {
-    const list = item.kind === 'channel' && library && library.channels && library.channels.length
-      ? library.channels.slice().sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0))
-      : null;
-    const index = list ? list.findIndex((c) => c.id === item.id) : -1;
-    if (!list || index === -1 || list.length < 2) {
-      els.prevChBtn.style.display = 'none';
-      els.nextChBtn.style.display = 'none';
-      els.prevChBtn.onclick = null;
-      els.nextChBtn.onclick = null;
-      return;
-    }
-    els.prevChBtn.style.display = '';
-    els.nextChBtn.style.display = '';
-    els.prevChBtn.onclick = () => openPlayer(list[(index - 1 + list.length) % list.length], library);
-    els.nextChBtn.onclick = () => openPlayer(list[(index + 1) % list.length], library);
+  function buildStreamUrl(item,secret) {
+    if(item.url)return item.url;
+    if(!secret||secret.type!=='xtream'||!item.xt)return null;
+    try {
+      const server=String(secret.server).trim();
+      const origin=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(server)?server:'http://'+server).origin;
+      const ext=String(item.xt.ext||'mp4').replace(/^\./,'').toLowerCase();
+      if(!['live','movie','series'].includes(item.xt.kind)||!item.xt.id||!/^[a-z0-9]{1,8}$/.test(ext))return null;
+      return origin+'/'+item.xt.kind+'/'+encodeURIComponent(secret.username)+'/'+encodeURIComponent(secret.password)+'/'+encodeURIComponent(item.xt.id)+'.'+ext;
+    }catch(_){return null;}
   }
-
-  async function openPlayer(item, library) {
-    const els = ensurePlayerShell();
-    destroyEngine(els.ctx || {});
-    if (els.ctx?.historyCleanup) els.ctx.historyCleanup();
-    els.video.pause(); els.video.removeAttribute('src'); els.video.load();
-    els.shell.classList.add('open');
-    els.titleEl.textContent = item.kind === 'channel' && item.number != null ? '#' + item.number + ' ' + item.name : item.name;
-    wireChannelNav(els, item, library);
-    const ctx = {};
-    buildSettingsPanel(els.panel, item, ctx);
-    els.panel.classList.remove('open');
-
-    const raw = buildStreamUrl(item, library && library.secret);
-    if (!raw) {
-      // Demo item or no decodable source: show chrome without pretending to stream real media.
-      els.video.removeAttribute('src');
-      return;
-    }
-    playerEls.ctx = ctx;
-    attachStream(els, item, ctx, raw);
-    els.video.play().catch(() => {});
-
-    // Continue-watching: only recorded for a REAL playlist, in the exact shape the shipped
-    // app itself writes (see storage.js recordHistory / TvproStorage.recordHistory), sampled
-    // every 20s of playback rather than on every timeupdate tick.
-    if (library && library.source === 'real' && library.playlistId && item.kind !== 'channel') {
-      let last = 0;
-      const onTick = () => {
-        const pos = els.video.currentTime, dur = els.video.duration;
-        if (!dur || pos - last < 20) return;
-        last = pos;
-        const key = global.TvproStorage.favoriteKey(item.kind, item.id);
-        global.TvproStorage.recordHistory(library.playlistId, { key, kind: item.kind, itemId: item.id, title: item.name, logo: item.poster || item.logo, position: pos, duration: dur }, library.history)
-          .then((next) => { library.history = next; });
+  function wireChannelNav(els,item,library) {
+    const list=item.kind==='channel'?(library?.channels||[]).filter(c=>!library?.hiddenChannels?.[c.id]).sort((a,b)=>(Number(a.number)||0)-(Number(b.number)||0)):[];
+    const index=list.findIndex(c=>c.id===item.id);
+    const show=index>=0&&list.length>1;
+    els.prevChBtn.hidden=els.nextChBtn.hidden=!show;
+    els.prevChBtn.onclick=show?()=>openPlayer(list[(index-1+list.length)%list.length],library):null;
+    els.nextChBtn.onclick=show?()=>openPlayer(list[(index+1)%list.length],library):null;
+  }
+  function episodeKey(item){return item.episodeId!=null?String(item.episodeId):null;}
+  function historyEntry(item,library){if(!library?.history)return null;const key=global.TvproStorage.favoriteKey(item.kind,item.id);const h=library.history[key];const ep=episodeKey(item);return ep?h?.episodes?.[ep]:h;}
+  function stopSession(els){
+    const old=els.ctx;if(!old)return;
+    old.save?.(true);old.historyCleanup?.();clearTimeout(old.sleepTimer);
+    old.session?.destroy();els.ctx=null;els.cancelHide();
+  }
+  async function openPlayer(item,library) {
+    const els=ensurePlayerShell(),{shell,video,panel,titleEl,action,el}=els;
+    const wasOpen=shell.classList.contains('open');
+    if(!wasOpen)els.returnFocus=document.activeElement;
+    stopSession(els);
+    const live=item.kind==='channel';
+    const ctx={live,state:'loading',engine:'',fit:'contain',sleep:0};
+    els.ctx=ctx;video.controls=false;video.style.objectFit='contain';video.playbackRate=1;
+    shell.classList.add('open');shell.classList.remove('chrome-hidden');document.body.classList.add('player-open');
+    titleEl.textContent=(live&&item.number!=null?'#'+item.number+' ':'')+item.name;
+    el('format').textContent=live?tr('بث مباشر','Live TV'):tr('فيديو حسب الطلب','On demand');
+    el('metrics').textContent='';panel.hidden=true;panel.classList.remove('open');action('settings').setAttribute('aria-expanded','false');
+    shell.querySelector('.player-timeline').hidden=live;shell.querySelector('.player-live').hidden=!live;
+    action('back10').hidden=action('forward10').hidden=live;
+    wireChannelNav(els,item,library);buildSettingsPanel(els,ctx,null);
+    const msg=shell.querySelector('.player-message'),spinner=shell.querySelector('.player-spinner'),retry=action('retry');
+    function state(s){
+      if(els.ctx!==ctx)return;
+      ctx.state=s.phase;ctx.engine=s.engine;els.sync();
+      const busy=['loading','buffering','reconnecting'].includes(s.phase);
+      const bad=s.phase==='error',blocked=s.phase==='paused'&&s.reason==='gesture';
+      msg.hidden=!(busy||bad||blocked);spinner.hidden=!busy;retry.hidden=!bad;
+      shell.classList.toggle('player-busy',busy);shell.classList.toggle('player-error',bad);
+      const titles={
+        loading:tr('جارٍ تشغيل الفيديو…','Starting playback…'),buffering:tr('جارٍ التخزين المؤقت…','Buffering…'),
+        reconnecting:tr('إعادة الاتصال…','Reconnecting…'),error:tr('تعذّر تشغيل المصدر','Unable to play source'),paused:tr('اضغط تشغيل للمتابعة','Tap Play to continue')
       };
-      els.video.addEventListener('timeupdate', onTick);
-      els.video.addEventListener('pause', onTick);
-      ctx.historyCleanup = () => { els.video.removeEventListener('timeupdate',onTick); els.video.removeEventListener('pause',onTick); };
+      el('status').textContent=titles[s.phase]||'';
+      const details={source:tr('لا يوجد رابط تشغيل لهذا العنصر.','No playable URL for this item.'),unsupported:tr('صيغة الفيديو أو الترميز غير مدعوم في المتصفح.','This format or codec may not be supported by your browser.'),decode:tr('تعذّر فك ترميز الفيديو من المصدر.','The browser could not decode this stream.'),network:tr('تحقق من اتصال الشبكة أو مصدر الاشتراك.','Check the connection or subscription source.'),timeout:tr('المصدر لم يستجب في الوقت المحدد.','The source did not respond in time.')};
+      el('status-detail').textContent=bad?(details[s.reason]||tr('لم تستجب مسارات التشغيل المتاحة. تحقق من المصدر وحاول مجددًا.','Available playback routes failed. Check the source and retry.')):busy&&s.total>1?tr('محاولة ','Attempt ')+s.attempt+' / '+s.total:'';
+      if(bad&&s.reason==='source')retry.hidden=true;
+      els.showChrome();
     }
+    const raw=buildStreamUrl(item,library?.secret);
+    if(!raw){state({phase:'error',reason:'source',total:0});return;}
+    let routes=[];try{routes=global.TvproGateway.routes(raw);}catch(_){}
+    const h=historyEntry(item,library);
+    const resume=!live&&h&&Number(h.position)>5&&Number(h.duration)-Number(h.position)>15 ? Number(h.position):0;
+    ctx.session=global.TvproStream.create({video,raw,live,routes,resume,onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
+    // Save progress by playlist and episode, without storing source URLs or modifying subscriptions.
+    if(library?.source==='real'&&library.playlistId&&!live){
+      let lastTime=-1,lastWritten=0;
+      const key=global.TvproStorage.favoriteKey(item.kind,item.id),ep=episodeKey(item);
+      const save=(force=false)=>{
+        const pos=video.currentTime,dur=video.duration;
+        if(!Number.isFinite(dur)||dur<=0||!Number.isFinite(pos)||pos<=0)return;
+        if(!force&&Date.now()-lastWritten<12000)return;
+        if(Math.abs(pos-lastTime)<1)return;
+        lastTime=pos;lastWritten=Date.now();
+        const old=library.history?.[key]||{};
+        const entry={key,kind:item.kind,itemId:item.id,title:item.name,logo:item.poster||item.logo,position:pos,duration:dur};
+        if(ep){entry.episodes={...(old.episodes||{}),[ep]:{position:pos,duration:dur,updatedAt:Date.now()}};entry.episodeId=ep;}
+        library.history={...(library.history||{}),[key]:{...old,...entry,updatedAt:Date.now()}};
+        const snapshot=library.history;
+        writeQueue=writeQueue.catch(()=>{}).then(()=>global.TvproStorage.recordHistory(library.playlistId,entry,snapshot)).catch(()=>{});
+      };
+      const tick=()=>save(false),flush=()=>save(true);
+      video.addEventListener('timeupdate',tick);video.addEventListener('pause',flush);video.addEventListener('ended',flush);global.addEventListener('pagehide',flush);
+      ctx.save=save;ctx.historyCleanup=()=>{video.removeEventListener('timeupdate',tick);video.removeEventListener('pause',flush);video.removeEventListener('ended',flush);global.removeEventListener('pagehide',flush);};
+    }
+    ctx.session.start();
+    els.sync();
   }
-
   function closePlayer() {
-    if (!playerEls) return;
-    playerEls.shell.classList.remove('open');
-    playerEls.panel.classList.remove('open');
-    destroyEngine(playerEls.ctx || {});
-    if (playerEls.ctx?.historyCleanup) playerEls.ctx.historyCleanup();
-    try { playerEls.video.pause(); playerEls.video.removeAttribute('src'); playerEls.video.load(); } catch (_e) {}
-    clearTimeout(global.__tvproSleepTimer);
+    if(!playerEls)return;
+    const els=playerEls;stopSession(els);
+    els.shell.classList.remove('open','chrome-hidden','player-error','player-busy');els.panel.hidden=true;els.panel.classList.remove('open');document.body.classList.remove('player-open');
+    try{if(document.fullscreenElement===els.shell)document.exitFullscreen()?.catch(()=>{});if(document.pictureInPictureElement===els.video)document.exitPictureInPicture()?.catch(()=>{});}catch(_){}
+    try{els.video.pause();els.video.removeAttribute('src');els.video.load();}catch(_){}
+    if(els.returnFocus?.isConnected)els.returnFocus.focus({preventScroll:true});
   }
 
   document.addEventListener('DOMContentLoaded', () => {

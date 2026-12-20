@@ -1,143 +1,117 @@
-/*
- * TV Pro v2 — title/detail page.
- * Real detail (plot/genre/duration/backdrop, season/episode list) is fetched live via
- * get_vod_info/get_series_info (js/xtream.js) when a real Xtream playlist is active;
- * otherwise falls back to the item's own already-loaded fields (M3U-sourced items never had
- * this extra detail in the shipped app either) or, for a demo item, the local placeholder
- * fields from demo.js. Nothing here is ever invented to look like real metadata.
- */
-(function (global) {
+/* Title details and episode browser. Render saved metadata first, then enrich asynchronously. */
+(function(global) {
   'use strict';
-
-  function fmtDuration(seconds) {
-    if (!seconds) return null;
-    const h = Math.floor(seconds / 3600), m = Math.round((seconds % 3600) / 60);
-    return h ? h + 'h ' + m + 'm' : m + 'm';
-  }
-
-  document.addEventListener('DOMContentLoaded', async () => {
-    const params = new URLSearchParams(location.search);
-    const kind = params.get('kind');
-    const id = params.get('id');
-    const t = TvproI18n.t;
-    const root = document.getElementById('titleRoot');
-
-    const library = await TvproApp.getLibrary();
-    TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
-    const item = kind && id ? TvproApp.resolveItem(library, kind, id) : null;
-    if (!item) { root.innerHTML = '<div class="empty-state">' + t('title.not_found') + '</div>'; return; }
-
-    document.title = item.name + ' — TV Pro';
-
-    // ---- real detail fetch (best effort; falls back to whatever the item already carries) ----
-    let detail = { plot: item.plot, genre: item.genre || item.group, duration: item.duration, backdrop: item.logo, year: item.year };
-    let seasons = item.seasons || [];
-    const isXtream = library.source === 'real' && library.secret && library.secret.type === 'xtream';
-    if (isXtream && item.xt) {
-      try {
-        if (kind === 'movie') {
-          const info = await TvproXtream.getVodInfo(library.secret, item.xt.id);
-          detail = { ...detail, ...Object.fromEntries(Object.entries(info).filter(([, v]) => v !== undefined)) };
-        } else if (kind === 'series') {
-          seasons = await TvproXtream.getSeriesInfo(library.secret, item.xt.id);
+  const fmtDuration=s=>Number(s)>0?(Math.floor(s/3600)?Math.floor(s/3600)+'h ':'')+Math.floor(s%3600/60)+'m':null;
+  document.addEventListener('DOMContentLoaded',async()=>{
+    const params=new URLSearchParams(location.search),kind=params.get('kind'),id=params.get('id');
+    const t=TvproI18n.t,ar=TvproI18n.currentLocale()==='ar',tr=(a,e)=>ar?a:e;
+    const root=document.getElementById('titleRoot'),library=await TvproApp.getLibrary();
+    TvproApp.renderDemoBanner(document.getElementById('main'),library.source);
+    const item=kind&&id?TvproApp.resolveItem(library,kind,id):null;
+    if(!item){root.textContent=t('title.not_found');return;}
+    document.title=item.name+' — TV Pro';
+    const isSeries=kind==='series'||kind==='anime';
+    const isXtream=library.source==='real'&&library.secret?.type==='xtream';
+    let detail={plot:item.plot,genre:item.genre||item.group,duration:item.duration,backdrop:item.backdrop||item.logo,year:item.year};
+    let seasons=Array.isArray(item.seasons)?item.seasons:[];
+    const historyKey=TvproStorage.favoriteKey(item.kind,item.id);
+    const watch=()=>library.history?.[historyKey]||{};
+    const hero=document.createElement('div');hero.className='title-hero';hero.style.setProperty('--h',item.hue??215);
+    const back=document.createElement('button');back.type='button';back.className='icon-btn title-back';back.setAttribute('aria-label',t('title.back'));back.textContent=ar?'→':'←';
+    back.addEventListener('click',()=>history.length>1?history.back():location.assign('index.html'));hero.append(back);
+    let media=null;
+    function paintImage(){
+      const imgUrl=innerWidth<768?(item.logo||detail.backdrop):(detail.backdrop||item.logo);
+      if(media)media.remove();
+      const fallback=()=>{const d=document.createElement('div');d.className='title-hero__media';d.setAttribute('data-fallback','1');if(media)media.replaceWith(d);else hero.append(d);media=d;};
+      if(imgUrl){const img=document.createElement('img');img.className='title-hero__media';img.alt='';media=img;hero.insertBefore(img,hero.children[1]||null);TvproRows.loadImageWithFallback(img,imgUrl,()=>{if(media===img)fallback();});}
+      else fallback();
+    }
+    paintImage();
+    const body=document.createElement('div');body.className='title-hero__body';
+    const h1=document.createElement('h1');h1.className='title-hero__title';h1.textContent=item.name;h1.dir='auto';
+    const meta=document.createElement('div');meta.className='title-hero__meta';
+    const plot=document.createElement('p');plot.className='title-hero__plot';plot.dir='auto';
+    function paintMeta(){
+      meta.replaceChildren();
+      [Number(item.rating)>0?'★ '+item.rating:null,detail.year,detail.genre,fmtDuration(detail.duration)].filter(Boolean).forEach(v=>{const s=document.createElement('span');s.textContent=v;meta.append(s);});
+      plot.textContent=detail.plot||t('title.synopsis_missing');
+    }
+    paintMeta();body.append(h1,meta,plot);
+    const actions=document.createElement('div');actions.className='title-hero__actions';
+    const playBtn=document.createElement('button');playBtn.type='button';playBtn.className='hero-play';
+    playBtn.textContent=t('title.play');
+    if(!isSeries){playBtn.textContent=Number(watch().position)>5&&Number(watch().duration)-Number(watch().position)>15?tr('متابعة المشاهدة','Resume'):t('title.play');playBtn.addEventListener('click',()=>TvproApp.openPlayer(item,library));}
+    else {playBtn.hidden=true;}
+    actions.append(playBtn);
+    const fav=document.createElement('button');fav.type='button';fav.className='title-fav';
+    function paintFav(){const active=TvproApp.isFavorite(item,library);fav.setAttribute('aria-pressed',String(active));fav.textContent=(active?'♥ ':'♡ ')+t(active?'title.favorited':'title.favorite');}
+    paintFav();fav.addEventListener('click',async()=>{await TvproApp.toggleFavorite(item,library);paintFav();});actions.append(fav);body.append(actions);
+    if(library.source==='demo'){const n=document.createElement('p');n.className='title-demo-note';n.textContent=t('title.demo_note');body.append(n);}
+    hero.append(body);root.replaceChildren(hero);
+    if(isSeries){
+      const section=document.createElement('section');section.className='episode-browser';
+      const head=document.createElement('h2');head.textContent=tr('الحلقات','Episodes');section.append(head);
+      const ui=document.createElement('div');section.append(ui);root.append(section);
+      let loading=false;
+      function keyFor(ep,season){return String(ep.id??ep.xt?.id??(season.number+':'+ep.number));}
+      function openEpisode(ep,season){
+        TvproApp.openPlayer({...item,name:item.name+' — '+tr('موسم ','S')+season.number+' · '+tr('حلقة ','E')+ep.number,episodeId:keyFor(ep,season),xt:ep.xt,url:ep.url},library);
+      }
+      function showMessage(text,retryFn){
+        ui.replaceChildren();const p=document.createElement('p');p.className='episode-state';p.textContent=text;ui.append(p);
+        if(retryFn){const b=document.createElement('button');b.type='button';b.className='btn-primary';b.textContent=tr('إعادة المحاولة','Try again');b.addEventListener('click',retryFn);ui.append(b);}
+      }
+      function render(){
+        ui.replaceChildren();
+        const valid=seasons.filter(s=>Array.isArray(s.episodes)&&s.episodes.length);
+        if(!valid.length){showMessage(tr('لا توجد حلقات متاحة من مصدر الاشتراك.','No episodes available from your provider.'),isXtream?loadSeasons:null);return;}
+        const select=document.createElement('select');select.className='filter-select season-select';select.setAttribute('aria-label',t('title.seasons'));
+        valid.forEach((s,i)=>select.add(new Option(t('title.season')+' '+s.number+' · '+s.episodes.length+' '+tr('حلقة','episodes'),String(i))));
+        const rows=document.createElement('div');rows.className='episode-list';ui.append(select,rows);
+        const recent=watch().episodeId;
+        const recentSeason=valid.findIndex(s=>s.episodes.some(ep=>keyFor(ep,s)===String(recent)));
+        if(recentSeason>=0)select.value=String(recentSeason);
+        function draw(){
+          const s=valid[Number(select.value)];rows.replaceChildren();
+          s.episodes.forEach(ep=>{
+            const b=document.createElement('button');b.type='button';b.className='episode-row';
+            const thumb=document.createElement('span');thumb.className='episode-row__num';thumb.textContent=ep.number||'▶';
+            const col=document.createElement('span');col.className='episode-copy';
+            const label=document.createElement('span');label.className='episode-row__title';label.textContent=ep.title||t('title.episode')+' '+ep.number;
+            const info=document.createElement('span');info.className='episode-row__meta';info.textContent=fmtDuration(ep.duration)||'';
+            const h=watch().episodes?.[keyFor(ep,s)];
+            if(h&&Number(h.duration)>0&&Number(h.position)>0){const progress=document.createElement('span');progress.className='episode-progress';const fill=document.createElement('span');fill.style.width=Math.min(100,Math.round(h.position/h.duration*100))+'%';progress.append(fill);col.append(label,info,progress);}else col.append(label,info);
+            const play=document.createElement('span');play.className='episode-play';play.textContent='▶';play.setAttribute('aria-hidden','true');b.append(thumb,col,play);b.addEventListener('click',()=>openEpisode(ep,s));rows.append(b);
+          });
         }
-      } catch (_e) { /* panel unreachable — show what we already have rather than an error wall */ }
+        select.addEventListener('change',draw);draw();
+        const s=valid[recentSeason>=0?recentSeason:0],ep=s.episodes.find(e=>keyFor(e,s)===String(recent))||s.episodes[0];
+        playBtn.hidden=false;playBtn.textContent=recentSeason>=0?tr('متابعة المشاهدة','Continue watching'):tr('شاهد الحلقة الأولى','Watch first episode');
+        playBtn.onclick=()=>openEpisode(ep,s);
+      }
+      async function loadSeasons(){
+        if(loading)return;loading=true;showMessage(tr('جارٍ تحميل المواسم والحلقات…','Loading seasons and episodes…'));
+        try{
+          const seriesId=item.xtSeriesId??item.xt?.id??(/^s:\d+$/.test(String(item.id))?String(item.id).slice(2):null);
+          if(!seriesId||!isXtream)throw new Error('no-series-id');
+          seasons=await TvproXtream.getSeriesInfo(library.secret,seriesId);render();
+        }catch(_){showMessage(tr('تعذّر تحميل الحلقات من مصدر الاشتراك.','Could not load episodes from your provider.'),loadSeasons);}
+        finally{loading=false;}
+      }
+      if(seasons.some(s=>s.episodes?.length))render();
+      else if(isXtream)loadSeasons();
+      else showMessage(tr('لا توجد حلقات في قائمة التشغيل لهذا المسلسل.','No episodes in the playlist for this series.'));
     }
-
-    // ---- optional TMDB enrichment: only fills gaps the provider left (plot/backdrop/rating),
-    // never overwrites a real value already present, and only when the user configured their
-    // own key in Settings (see js/tmdb.js) ----
-    if ((kind === 'movie' || kind === 'series' || kind === 'anime') && await TvproTmdb.isConfigured()) {
-      try {
-        const extra = await TvproTmdb.enrich(kind, item.name, detail.year);
-        if (extra) {
-          if (!detail.plot && extra.plot) detail.plot = extra.plot;
-          if (!detail.backdrop && extra.backdrop) detail.backdrop = extra.backdrop;
-          if (!detail.year && extra.year) detail.year = extra.year;
-          if (item.rating == null && extra.rating != null) item.rating = extra.rating;
-          if (!item.logo && extra.poster) item.logo = extra.poster;
-        }
-      } catch (_e) { /* best effort only — never block the page on this */ }
+    // Movie details must never block the play button or episode loading.
+    if(isXtream&&kind==='movie'&&item.xt?.id){
+      try{const d=await TvproXtream.getVodInfo(library.secret,item.xt.id);detail={...detail,...Object.fromEntries(Object.entries(d).filter(([,v])=>v!==undefined&&v!==''))};paintMeta();if(innerWidth>=768&&d.backdrop)paintImage();}catch(_){}
     }
-
-    const hero = document.createElement('div');
-    hero.className = 'title-hero';
-    hero.style.setProperty('--h', item.hue != null ? item.hue : 215);
-    hero.innerHTML =
-      '<button type="button" class="icon-btn title-back" data-action="back" aria-label="' + t('title.back') + '" style="background:rgba(0,0,0,.4);color:#fff">&#8592;</button>';
-    // Walks every configured gateway (TvproRows.loadImageWithFallback) rather than failing the
-    // whole backdrop after one gateway's hotlink/availability check comes back bad.
-    const backdropRaw = detail.backdrop && /^https?:\/\//i.test(detail.backdrop) ? detail.backdrop : item.logo;
-    function heroFallback() { const d = document.createElement('div'); d.className = 'title-hero__media'; d.setAttribute('data-fallback', '1'); hero.appendChild(d); }
-    if (backdropRaw) {
-      const img = document.createElement('img');
-      img.className = 'title-hero__media'; img.alt = '';
-      hero.appendChild(img);
-      TvproRows.loadImageWithFallback(img, backdropRaw, () => { img.remove(); heroFallback(); });
-    } else {
-      heroFallback();
-    }
-
-    const body = document.createElement('div');
-    body.className = 'title-hero__body';
-    const h1 = document.createElement('h1'); h1.className = 'title-hero__title'; h1.textContent = item.name; h1.dir = 'auto';
-    body.appendChild(h1);
-
-    const meta = document.createElement('div'); meta.className = 'title-hero__meta';
-    [Number(item.rating) > 0 ? '★ ' + item.rating : null, detail.year, detail.genre, fmtDuration(detail.duration)].filter(Boolean).forEach((txt) => {
-      const s = document.createElement('span'); s.textContent = txt; meta.appendChild(s);
-    });
-    body.appendChild(meta);
-
-    const plot = document.createElement('p'); plot.className = 'title-hero__plot';
-    plot.textContent = detail.plot || t('title.synopsis_missing');
-    body.appendChild(plot);
-
-    const actions = document.createElement('div'); actions.className = 'title-hero__actions';
-    if (kind !== 'series') {
-      const playBtn = document.createElement('button'); playBtn.type = 'button'; playBtn.className = 'hero-play';
-      playBtn.textContent = t('title.play');
-      playBtn.addEventListener('click', () => TvproApp.openPlayer(item, library));
-      actions.appendChild(playBtn);
-    }
-    const favBtn = document.createElement('button'); favBtn.type = 'button'; favBtn.className = 'title-fav';
-    function paintFav() {
-      const fav = TvproApp.isFavorite(item, library);
-      favBtn.setAttribute('aria-pressed', String(fav));
-      favBtn.innerHTML = (fav ? '&#9829; ' : '&#9825; ') + t(fav ? 'title.favorited' : 'title.favorite');
-    }
-    favBtn.addEventListener('click', async () => { await TvproApp.toggleFavorite(item, library); paintFav(); });
-    paintFav();
-    actions.appendChild(favBtn);
-    body.appendChild(actions);
-    if (library.source === 'demo') {
-      const note = document.createElement('div'); note.className = 'title-demo-note'; note.textContent = t('title.demo_note');
-      body.appendChild(note);
-    }
-    hero.appendChild(body);
-    root.appendChild(hero);
-
-    hero.querySelector('[data-action="back"]').addEventListener('click', () => { history.length > 1 ? history.back() : (location.href = 'index.html'); });
-
-    if (kind === 'series' && seasons.length) {
-      const seasonsWrap = document.createElement('div');
-      seasons.forEach((season) => {
-        const block = document.createElement('div'); block.className = 'season-block';
-        const h3 = document.createElement('h3'); h3.textContent = t('title.season') + ' ' + season.number; block.appendChild(h3);
-        season.episodes.forEach((ep) => {
-          const row = document.createElement('button'); row.type = 'button'; row.className = 'episode-row';
-          row.innerHTML =
-            '<span class="episode-row__num">' + ep.number + '</span>' +
-            '<span style="flex:1"><div class="episode-row__title">' + (ep.title || t('title.episode') + ' ' + ep.number) + '</div>' +
-            (ep.duration ? '<div class="episode-row__meta">' + fmtDuration(ep.duration) + '</div>' : '') + '</span>';
-          // ep.xt (Xtream) or ep.url (M3U-imported series, see playlist-import.js) — whichever
-          // this episode actually carries; app.js's buildStreamUrl() checks .url first.
-          row.addEventListener('click', () => TvproApp.openPlayer({ ...item, name: item.name + ' — ' + t('title.episode') + ' ' + ep.number, xt: ep.xt, url: ep.url }, library));
-          block.appendChild(row);
-        });
-        seasonsWrap.appendChild(block);
-      });
-      root.appendChild(seasonsWrap);
-    }
+    try{
+      if(global.TvproTmdb&&await TvproTmdb.isConfigured()&&(!detail.plot||!detail.backdrop)){
+        const extra=await TvproTmdb.enrich(kind,item.name,detail.year);
+        if(extra){if(!detail.plot)detail.plot=extra.plot;if(!detail.year)detail.year=extra.year;if(!detail.backdrop)detail.backdrop=extra.backdrop;if(!item.logo&&extra.poster){item.logo=extra.poster;paintImage();}if(!Number(item.rating)&&extra.rating)item.rating=extra.rating;paintMeta();}
+      }
+    }catch(_){}
   });
 })(window);
