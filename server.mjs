@@ -136,7 +136,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(204,{'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600'});return res.end();
     }
     if(['GET','HEAD'].includes(req.method)&&['/','/health','/status'].includes(url.pathname)){
-      const info={status:'ok',service:'tvpro',version:'1.4',revision:'compat17',invites:configured,gatewayConfigured:configured,transcode:ffmpeg};
+      const info={status:'ok',service:'tvpro',version:'1.4',revision:'quality19',invites:configured,gatewayConfigured:configured,transcode:ffmpeg};
       if(url.pathname==='/status')info.media=await mediaHealth();
       return json(200,info);
     }
@@ -166,7 +166,7 @@ const server=http.createServer(async(req,res)=>{
       let body;try{body=JSON.parse((await readBody(req,12288)).toString());}catch{return json(400,{error:'invalid_request'});}
       const u=sourceUrl(body.url);
       await pinned(u);
-      const kind=body.kind==='hls'?'hls':body.kind==='transcode-live'?'transcode-live':body.kind==='transcode'?'transcode':body.kind==='catalog'?'catalog':'auto';
+      const kind=body.kind==='hls'?'hls':body.kind==='transcode-live-hd'?'transcode-live-hd':body.kind==='transcode-live'?'transcode-live':body.kind==='transcode'?'transcode':body.kind==='catalog'?'catalog':'auto';
       if(kind.startsWith('transcode')&&!ffmpeg)return json(503,{error:'transcode_unavailable'});
       return json(200,{path:ticketPath(issue(u,kind)),expiresIn:ttl/1000});
     }
@@ -189,10 +189,13 @@ const server=http.createServer(async(req,res)=>{
       if(/mpegurl|m3u8/i.test(type+u.pathname)){r.destroy();return json(415,{error:'transcode_manifest_unsupported'});}
       conversions++;convert=true;
       // Only bytes from the checked HTTP response reach FFmpeg; no upstream URL, file or network protocol access.
-      const liveConvert=t.kind==='transcode-live';
+      const liveConvert=t.kind.startsWith('transcode-live'), hd=t.kind==='transcode-live-hd';
+      const scale=liveConvert
+        ? (hd?'scale=w=min(1920\\,iw):h=min(1080\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2':'scale=w=min(1280\\,iw):h=min(720\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2')
+        : 'scale=w=min(1920\\,iw):h=-2';
       child=spawn('ffmpeg',['-nostdin','-hide_banner','-loglevel','error','-protocol_whitelist','pipe','-i','pipe:0',
-        '-map','0:v:0','-map','0:a:0?','-vf',liveConvert?'scale=w=min(1280\\,iw):h=-2':'scale=w=min(1920\\,iw):h=-2','-c:v','libx264','-preset','ultrafast','-threads','2',
-        ...(liveConvert?['-r','30','-tune','zerolatency','-g','60','-maxrate','2500k','-bufsize','2500k']:[]),
+        '-map','0:v:0','-map','0:a:0?','-vf',scale,'-c:v','libx264','-preset','ultrafast','-threads','2',
+        ...(liveConvert?['-fpsmax',hd?'50':'30','-tune','zerolatency','-g',hd?'100':'60','-crf',hd?'19':'21','-maxrate',hd?'7000k':'3500k','-bufsize',hd?'7000k':'3500k']:[]),
         '-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-f','mpegts','pipe:1'],{stdio:['pipe','pipe','ignore']});
       child.on('error',()=>res.destroy());child.on('exit',()=>{if(!res.writableEnded)res.end();});
       ctl.signal.addEventListener('abort',()=>child.kill('SIGKILL'),{once:true});

@@ -34,7 +34,7 @@
     for(let i=0;i<Math.max(primary.length,alternatives.length);i++){
       if(primary[i])merged.push(primary[i]);if(alternatives[i])merged.push(alternatives[i]);
     }
-    if(opts.transcodeUrl)merged.push({url:opts.transcodeUrl,kind:'mpegts',converted:true});
+    for(const url of (opts.transcodeUrls||[opts.transcodeUrl]).filter(Boolean)) merged.push({url,kind:'mpegts',converted:true});
     const candidates=merged.filter((v,i,a)=>a.findIndex(x=>x.url===v.url&&x.kind===v.kind)===i);
     let disposed=false, generation=0, timer=null, retryTimer=null, index=-1, attempt=null,
       engine=null, engineName='', state='idle', desired=true, switching=false, listener=null,

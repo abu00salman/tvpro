@@ -457,11 +457,12 @@
     // compatibility ticket, but do not start conversion until the normal routes fail.
     const liveSources=live?[raw,...alternatives.map(a=>a.raw)]:[];
     const liveInput=liveSources.find(u=>/\.(?:ts|m2ts|mts)(?:[?#]|$)/i.test(u))||liveSources.find(u=>global.TvproStream.classify(u,true)==='mpegts');
-    const conversion=liveInput&&gateway.hasAccess()?gateway.ticket(liveInput,'transcode-live').catch(()=>null):
-      (!live&&/\.(?:mkv|avi|mov|mpg|mpeg|ts)(?:[?#]|$)/i.test(raw))?gateway.ticket(raw,'transcode').catch(()=>null):Promise.resolve(null);
-    const [routes,transcodeUrl]=await Promise.all([routesPromise,conversion,...alternatives.map(async a=>{a.routes=await a.pending;})]);
+    const conversion=liveInput&&gateway.hasAccess()
+      ? Promise.all(['transcode-live-hd','transcode-live'].map(kind=>gateway.ticket(liveInput,kind).catch(()=>null)))
+      : (!live&&/\.(?:mkv|avi|mov|mpg|mpeg|ts)(?:[?#]|$)/i.test(raw))?gateway.ticket(raw,'transcode').then(url=>[url]).catch(()=>[]):Promise.resolve([]);
+    const [routes,transcodeUrls]=await Promise.all([routesPromise,conversion,...alternatives.map(async a=>{a.routes=await a.pending;})]);
     if(els.ctx!==ctx)return;
-    ctx.session=global.TvproStream.create({video,raw,live,routes,alternatives,resume,transcodeUrl,gatewayRequired:!gateway.hasAccess(),onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
+    ctx.session=global.TvproStream.create({video,raw,live,routes,alternatives,resume,transcodeUrls,gatewayRequired:!gateway.hasAccess(),onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
     // Save progress by playlist and episode, without storing source URLs or modifying subscriptions.
     if(library?.source==='real'&&library.playlistId&&!live){
       let lastTime=-1,lastWritten=0;
