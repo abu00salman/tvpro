@@ -455,3 +455,31 @@ html[dir="ltr"] .epg-channel-cell, html[dir="ltr"] .epg-prog { direction: ltr; }
 @media(prefers-reduced-motion:reduce){.card__poster{transition:none!important}}
 
 .card--channel .card__poster[data-fallback] .brand-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;font-size:clamp(20px,4vw,32px);font-weight:800;border-radius:10px;padding:10px 14px;min-width:64px;text-shadow:none;letter-spacing:-1px}.card--channel .card__poster .brand-bein{background:#fff;color:#592986!important}.card--channel .card__poster .brand-bein small{background:#592986;color:white;font-size:10px;letter-spacing:1px;padding:5px 8px;margin-top:6px;border-radius:4px}.card--channel .card__poster .brand-eight{background:#dce5cc;color:#183c2d!important}.card--channel .card__channel-num{font-size:10px;top:5px;inset-inline-end:5px;padding:2px 5px}.card--channel .card__poster[data-fallback]>span:first-child:not(.brand-fallback){max-width:85%;font-size:12px}.card--channel .card__title{font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+/* TV Pro 3.0 — responsive interface refinement */
+.filter-bar { align-items:center; gap: .625rem; }
+.filter-bar > * { min-width:0; max-width:100%; }
+.filter-select { min-height:44px; border-radius:12px; }
+.card.card--channel { background:rgb(var(--surface)); border:1px solid var(--line); border-radius:16px; padding:6px; }
+.card--channel .card__poster,.card--channel .card__poster[data-fallback] { aspect-ratio:16/9; border-radius:11px; }
+.card--channel .card__title { min-height:2.8em; padding:8px 5px 4px; }
+.player-shell { height:100vh; height:100dvh; overflow:hidden; }
+.player-shell video { min-height:0; min-width:0; }
+.player-topbar { background:linear-gradient(180deg,#000c,transparent); }
+.player-topbar button:focus-visible,.filter-select:focus-visible { outline:2px solid rgb(var(--accent)); outline-offset:2px; }
+@media(max-width:600px) {
+ .filter-bar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin-bottom:1rem; }
+ .filter-bar > * { width:100%; }
+ .filter-bar > input,.filter-bar > :first-child { grid-column:1/-1; }
+ .filter-bar input,.filter-bar select { font-size:16px; }
+ .grid-posters.grid-posters--channels { gap:10px; }
+ .title-hero__media { width: min(72%, 260px); margin: 16px auto 0; border-radius:16px; overflow:hidden; }
+ .title-hero__body { padding-top:1rem; }
+ .player-topbar button { width:40px; height:40px; }
+ .player-topbar h3 { font-size:.85rem; }
+}
+@media(hover:none) { .card:hover .card__poster { transform:none; } }
+@media(orientation:landscape) and (max-height:500px) {
+ .player-topbar { padding-inline:max(12px,env(safe-area-inset-left)); padding-top:6px; }
+ .stream-status { bottom:40px; }
+}
