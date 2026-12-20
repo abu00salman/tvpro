@@ -84,7 +84,7 @@
     body.appendChild(h1);
 
     const meta = document.createElement('div'); meta.className = 'title-hero__meta';
-    [item.rating != null ? '★ ' + item.rating : null, detail.year, detail.genre, fmtDuration(detail.duration)].filter(Boolean).forEach((txt) => {
+    [Number(item.rating) > 0 ? '★ ' + item.rating : null, detail.year, detail.genre, fmtDuration(detail.duration)].filter(Boolean).forEach((txt) => {
       const s = document.createElement('span'); s.textContent = txt; meta.appendChild(s);
     });
     body.appendChild(meta);

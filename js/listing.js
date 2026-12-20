@@ -24,10 +24,11 @@
       const platforms = uniqueSorted(all.map((i) => i.platform));
 
       const bar = document.getElementById('filterBar');
+      const ar = TvproI18n.currentLocale() === 'ar';
       function select(id, labelKey, options) {
         if (!options.length) return null;
         const wrap = document.createElement('select');
-        wrap.className = 'filter-select'; wrap.id = id;
+        wrap.className = 'filter-select'; wrap.id = id; wrap.setAttribute('aria-label', TvproI18n.t(labelKey));
         const t = TvproI18n.t;
         wrap.add(new Option(t(labelKey) + ': ' + t('filter.all'), ''));
         options.forEach(o => wrap.add(new Option(String(o), String(o))));
@@ -38,7 +39,7 @@
       const yearSel = select('fYear', 'filter.year', years);
       const platformSel = select('fPlatform', 'filter.platform', platforms);
       const sortSel = document.createElement('select');
-      sortSel.className = 'filter-select'; sortSel.id = 'fSort';
+      sortSel.className = 'filter-select'; sortSel.id = 'fSort'; sortSel.setAttribute('aria-label', TvproI18n.t('filter.sort'));
       sortSel.innerHTML = '<option value="newest">' + TvproI18n.t('filter.sort.newest') + '</option><option value="az">' + TvproI18n.t('filter.sort.az') + '</option>';
       bar.appendChild(sortSel);
 
@@ -72,16 +73,16 @@
       if (type === 'channels') {
         sportsFilter = document.createElement('select');
         sportsFilter.className = 'filter-select';
-        sportsFilter.setAttribute('aria-label', 'Sports channels');
-        [['','جميع القنوات / All channels'],['sports','الرياضة / Sports'],['bein','beIN SPORTS'],['thmanyah','ثمانية / Thmanyah']].forEach(([v,l]) => sportsFilter.add(new Option(l,v)));
+        sportsFilter.setAttribute('aria-label', ar ? 'تصفية القنوات الرياضية' : 'Sports channels');
+        [['',ar?'جميع القنوات':'All channels'],['sports',ar?'الرياضة':'Sports'],['bein','beIN SPORTS'],['thmanyah','ثمانية / Thmanyah']].forEach(([v,l]) => sportsFilter.add(new Option(l,v)));
         channelSearch = document.createElement('input');
         channelSearch.type = 'search';
         channelSearch.className = 'filter-select';
-        channelSearch.placeholder = 'ابحث عن قناة / Find channel';
+        channelSearch.placeholder = ar ? 'ابحث عن قناة' : 'Find channel';
         channelSearch.setAttribute('aria-label', 'Find channel');
         const requested = new URLSearchParams(location.search).get('sport');
         if (['sports','bein','thmanyah'].includes(requested)) sportsFilter.value = requested;
-        bar.prepend(sportsFilter, channelSearch);
+        bar.prepend(channelSearch, sportsFilter);
         sportsFilter.addEventListener('change', apply);
         let timer;
         channelSearch.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 180); });
@@ -95,7 +96,7 @@
         if (genreSel && genreSel.value) items = items.filter((i) => i[genreField] === genreSel.value);
         if (yearSel && yearSel.value) items = items.filter((i) => String(i.year) === yearSel.value);
         if (platformSel && platformSel.value) items = items.filter((i) => i.platform === platformSel.value);
-        items = items.slice().sort((a, b) => sortSel.value === 'az' ? a.name.localeCompare(b.name) : (b.addedAt || 0) - (a.addedAt || 0));
+        items = items.slice().sort((a, b) => sortSel.value === 'az' ? a.name.localeCompare(b.name) : (b.addedAt || 0) - (a.addedAt || 0) || (b.year || 0) - (a.year || 0));
         if (type === 'channels') {
           updateHiddenToggleLabel();
           const hidden = library.hiddenChannels || {};

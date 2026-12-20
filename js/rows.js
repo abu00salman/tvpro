@@ -49,18 +49,20 @@
     poster.className = 'card__poster';
     poster.style.setProperty('--h', item.hue != null ? item.hue : 215);
     function showFallback() {
-      poster.innerHTML = '';
+      poster.querySelector('img')?.remove();
+      poster.querySelector('.poster-fallback')?.remove();
       poster.setAttribute('data-fallback', '1');
       const span = document.createElement('span');
+      span.className = 'poster-fallback';
       const name = String(item.name || '');
-      if (isChannel && /be[\s._-]*in|بي[\s-]*ان|بي[\s-]*إن/i.test(name) && !/movie|cinema|drama/i.test(name)) { span.className = 'brand-fallback brand-bein'; span.textContent = 'beIN'; const sub = document.createElement('small'); sub.textContent = 'SPORTS'; span.appendChild(sub); }
-      else if (isChannel && /ثمانية|ثمانيه|thmanyah|thamania/i.test(name)) { span.className = 'brand-fallback brand-eight'; span.textContent = 'ثمانية'; }
+      if (isChannel && /be[\s._-]*in|بي[\s-]*ان|بي[\s-]*إن/i.test(name) && !/movie|cinema|drama/i.test(name)) { span.className = 'poster-fallback brand-fallback brand-bein'; span.textContent = 'beIN'; const sub = document.createElement('small'); sub.textContent = 'SPORTS'; span.appendChild(sub); }
+      else if (isChannel && /ثمانية|ثمانيه|thmanyah|thamania/i.test(name)) { span.className = 'poster-fallback brand-fallback brand-eight'; span.textContent = 'ثمانية'; }
       else span.textContent = name;
-      poster.appendChild(span);
+      poster.prepend(span);
     }
     if (item.logo) {
       const img = document.createElement('img');
-      img.alt = ''; img.loading = 'lazy';
+      img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
       poster.appendChild(img);
       loadImageWithFallback(img, item.logo, showFallback);
     } else {
@@ -102,7 +104,7 @@
     if (!isChannel) {
       if (item.year) metaParts.push(item.year);
       if (item.genre || item.group) metaParts.push(item.genre || item.group);
-      if (item.rating != null) metaParts.push('★ ' + item.rating);
+      if (Number(item.rating) > 0) metaParts.push('★ ' + item.rating);
     }
     if (metaParts.length) {
       const meta = document.createElement('div');
@@ -122,16 +124,24 @@
     h2.setAttribute('data-i18n', titleKey);
     h2.textContent = global.TvproI18n ? global.TvproI18n.t(titleKey) : titleKey;
     head.appendChild(h2);
+    if (opts && opts.href) {
+      const link = document.createElement('a'); link.className = 'see-all';
+      link.href = opts.href;
+      link.textContent = (global.TvproI18n ? global.TvproI18n.t('home.see_all') : 'See all') + ' ';
+      const arrow = document.createElement('span'); arrow.className = 'see-all-arrow'; arrow.textContent = '›';
+      link.append(arrow); head.append(link);
+    }
     section.appendChild(head);
 
     const scroll = document.createElement('div');
-    scroll.className = 'row-scroll';
+    scroll.className = 'row-scroll' + (opts && opts.channel ? ' row-scroll--channels' : '');
     items.forEach((item) => scroll.appendChild(card(item, onOpen, opts)));
     section.appendChild(scroll);
     container.appendChild(section);
   }
 
   const GRID_PAGE_SIZE = 60;
+  const gridObservers = new WeakMap();
 
   /** Renders the first page of a grid immediately, then grows it a page at a time as the
    *  user scrolls near the bottom, instead of building every card (and proxying every
@@ -141,6 +151,7 @@
    *  IntersectionObserver isn't available, falls back to rendering everything at once
    *  (the previous behavior) rather than silently hiding items past the first page. */
   function grid(container, items, onOpen, opts) {
+    gridObservers.get(container)?.disconnect();
     container.innerHTML = '';
     container.className = 'grid-posters' + (opts && opts.channel ? ' grid-posters--channels' : '');
     if (typeof IntersectionObserver !== 'function') {
@@ -157,6 +168,7 @@
       if (rendered >= items.length) { observer.disconnect(); sentinel.remove(); }
     }
     const observer = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) renderNextPage(); });
+    gridObservers.set(container, observer);
     container.appendChild(sentinel);
     observer.observe(sentinel);
     renderNextPage();

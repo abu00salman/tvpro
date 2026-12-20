@@ -10,15 +10,19 @@
   function initTheme() {
     let saved = null;
     try { saved = localStorage.getItem(THEME_KEY); } catch (_e) {}
-    if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved);
+    document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
     const btn = document.getElementById('themeToggle');
     if (btn) btn.addEventListener('click', toggleTheme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = saved === 'light' ? '#f2f6fb' : '#090d16';
   }
   function toggleTheme() {
     const current = document.documentElement.getAttribute('data-theme')
       || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = next === 'light' ? '#f2f6fb' : '#090d16';
     try { localStorage.setItem(THEME_KEY, next); } catch (_e) {}
   }
 
@@ -52,7 +56,7 @@
   // tab (built once here rather than duplicated across every page's tab-bar markup) that
   // opens a small sheet listing those four pages.
   const MORE_PAGES = [
-    { file: 'series.html', labelKey: 'nav.series', icon: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M12 16v4"/>' },
+    { file: 'search.html', labelKey: 'nav.search', icon: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>' },
     { file: 'anime.html', labelKey: 'nav.anime', icon: '<path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/>' },
     { file: 'guide.html', labelKey: 'nav.guide', icon: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>' },
     { file: 'settings.html', labelKey: 'nav.settings', icon: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>' },
@@ -63,7 +67,22 @@
     if (!tabs || !bar) return;
     const file = (location.pathname.split('/').pop() || 'index.html');
     const strings = global.TvproI18n;
-
+    // Keep the three primary viewing destinations directly accessible.
+    const search = tabs.querySelector('[data-nav-link="search.html"]');
+    if (search) {
+      search.href = 'series.html'; search.setAttribute('data-nav-link', 'series.html');
+      search.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 3h8M9 10l6 3-6 3z"/></svg><span data-i18n="nav.series">' + strings.t('nav.series') + '</span>';
+      const movies = tabs.querySelector('[data-nav-link="movies.html"]');
+      if (movies) tabs.insertBefore(movies, search);
+    }
+    const header = document.querySelector('.tvx-header-actions');
+    if (header && !header.querySelector('.mobile-search')) {
+      const searchLink = document.createElement('a');
+      searchLink.className = 'icon-btn mobile-search'; searchLink.href = 'search.html';
+      searchLink.setAttribute('aria-label', strings.t('nav.search')); searchLink.setAttribute('data-nav-link','search.html');
+      searchLink.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
+      header.prepend(searchLink);
+    }
     const sheet = document.createElement('div');
     sheet.className = 'tvx-more-sheet';
     sheet.hidden = true;
@@ -104,6 +123,7 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
     window.addEventListener('resize', () => { if (!sheet.hidden) positionSheet(); });
     tabs.appendChild(btn);
+    markActiveNav();
   }
 
   /** Real library when a playlist is saved on this device, otherwise the bundled demo set
