@@ -1,21 +1,10 @@
-/*
- * TV Pro v2 — gateway fallback chain.
- *
- * Same fallback list and /proxy?url= convention as the shipped app and the existing
- * diag.html / epg.html pages (read from the compiled bundle: _next/static/chunks/app/page-*.js,
- * the string embedded next to the "tvpro:settings" localStorage key). A user's own custom
- * gateway (settings.proxyUrl) is tried first when present, exactly like diag.html does.
- */
+/* TV Pro — Cloudflare gateway chain. */
 (function (global) {
   'use strict';
 
   const GATEWAYS = [
-    // tvpro-gateway.rmz.deno.net is confirmed permanently dead (503) — kept last, not removed,
-    // so a future revival still works without code changes. See PR #51.
-    'https://great-fox-5853.abu00salmanr.deno.net',
     'https://gateway.tv-pro.app',
     'https://tvpro-gateway.abu00salman-r.workers.dev',
-    'https://tvpro-gateway.rmz.deno.net',
   ];
 
   function via(gateway, url) {
@@ -25,9 +14,7 @@
   }
 
   function routes(url) {
-    let custom = null;
-    try { custom = (global.TvproStorage && global.TvproStorage.readSettings().proxyUrl) || null; } catch (_e) {}
-    const list = [custom, ...GATEWAYS].filter((g, i, a) => g && a.indexOf(g) === i);
+    const list = GATEWAYS;
     return list.map((g) => via(g, url));
   }
 
