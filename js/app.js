@@ -128,6 +128,7 @@
 
   /** Real library when a playlist is saved on this device, otherwise the bundled demo set
    *  (clearly tagged source:'demo' so callers can show the demo banner honestly). */
+  let activeLibrary = null;
   async function getLibrary() {
     try {
       const result = await global.TvproStorage.loadActiveLibrary();
@@ -144,11 +145,11 @@
           history: result.history,
           hiddenChannels,
         };
-        global.TvproCatalog.setContext(library);return library;
+        global.TvproCatalog.setContext(library);activeLibrary=library;return library;
       }
     } catch (_e) { /* fall through to demo */ }
     const d = global.TvproDemo;
-    return { source: 'demo', playlistId: null, secret: null, channels: d.channels, movies: d.movies, series: d.series, anime: d.anime, favorites: {}, history: {}, hiddenChannels: {} };
+    return activeLibrary = { source: 'demo', playlistId: null, secret: null, channels: d.channels, movies: d.movies, series: d.series, anime: d.anime, favorites: {}, history: {}, hiddenChannels: {} };
   }
 
   function renderDemoBanner(root, source) {
@@ -178,7 +179,13 @@
    *  playlist is active. For demo data (no real playlist to write to) the toggle stays
    *  in-memory only for that page view — it is never written anywhere, and the caller should
    *  disclose that (see title.js). */
-  async function toggleFavorite(item, library) {
+  let favoriteQueue=Promise.resolve();
+  function toggleFavorite(item, library) {
+    const job=favoriteQueue.then(()=>writeFavorite(item,library));
+    favoriteQueue=job.catch(()=>{});
+    return job;
+  }
+  async function writeFavorite(item, library) {
     const kind = item.kind;
     if (library.source === 'real' && library.playlistId) {
       library.favorites = await global.TvproStorage.toggleFavorite(library.playlistId, kind, item.id, library.favorites);
@@ -188,6 +195,7 @@
       if (next[key]) delete next[key]; else next[key] = { key, kind, addedAt: Date.now() };
       library.favorites = next;
     }
+    document.dispatchEvent(new CustomEvent('tvpro:favoritechange',{detail:{item,library}}));
     return library.favorites;
   }
   function isFavorite(item, library) { return !!(library.favorites && library.favorites[item.kind[0] + ':' + item.id]); }
@@ -220,9 +228,44 @@
     pip:'<rect x="3" y="4" width="18" height="15" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor"/>',
     fullscreen:'<path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>',
     settings:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/>',
+    heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
     replay:'<path d="M4 11a8 8 0 1 1 2 6M4 4v7h7"/>'
   };
   function icon(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[name]+'</svg>';}
+  const favoriteBindings=new WeakMap();
+  function paintFavoriteButton(btn,item,library) {
+    const on=isFavorite(item,library);
+    const label=on?tr('إزالة من المفضلة','Remove from favorites'):tr('إضافة إلى المفضلة','Add to favorites');
+    btn.setAttribute('aria-pressed',String(on));
+    btn.setAttribute('aria-label',label);
+    btn.title=label;
+  }
+  function bindFavoriteButton(btn,item,library) {
+    favoriteBindings.set(btn,{item,library});
+    paintFavoriteButton(btn,item,library);
+  }
+  async function pressFavorite(btn,item,library) {
+    if(btn.disabled)return;
+    btn.disabled=true;
+    try { await toggleFavorite(item,library); }
+    catch(_) { global.alert(tr('تعذر حفظ المفضلة. حاول مجددًا.','Could not save favorite. Try again.')); }
+    finally { btn.disabled=false; const binding=favoriteBindings.get(btn); if(binding)paintFavoriteButton(btn,binding.item,binding.library); }
+  }
+  function favoriteButton(item,library=activeLibrary) {
+    if(!library||!item||item.id==null)return null;
+    const btn=document.createElement('button');
+    btn.type='button';btn.className='card__favorite';btn.innerHTML=icon('heart');
+    btn.setAttribute('data-favorite-control','');
+    bindFavoriteButton(btn,item,library);
+    btn.addEventListener('click',e=>{e.stopPropagation();pressFavorite(btn,item,library);});
+    return btn;
+  }
+  document.addEventListener('tvpro:favoritechange',e=>{
+    document.querySelectorAll('[data-favorite-control]').forEach(btn=>{
+      const b=favoriteBindings.get(btn);
+      if(b?.library===e.detail.library&&b.item.kind===e.detail.item.kind&&String(b.item.id)===String(e.detail.item.id))paintFavoriteButton(btn,b.item,b.library);
+    });
+  });
   function button(action, sym, label, cls='') {return '<button type="button" class="'+cls+'" data-action="'+action+'" aria-label="'+label+'">'+icon(sym)+'</button>';}
   function ensurePlayerShell() {
     if (playerEls) return playerEls;
@@ -242,7 +285,7 @@
       button('nextch','next',tr('القناة التالية','Next channel'),'player-chbtn')+'</div>'+
       '<div class="player-message" role="status" aria-live="polite" hidden><span class="player-spinner" aria-hidden="true"></span><strong data-el="status"></strong><small data-el="status-detail"></small><button type="button" data-action="retry" hidden>'+tr('إعادة المحاولة','Try again')+'</button></div>'+
       '<div class="player-bottom"><div class="player-timeline"><input type="range" data-el="seek" min="0" max="1000" value="0" aria-label="'+tr('موضع التشغيل','Playback position')+'" disabled><div class="player-times"><span data-el="time">0:00</span><span data-el="duration">0:00</span></div></div>'+
-      '<div class="player-bottom-row"><span class="player-live" hidden><i></i>'+tr('بث مباشر','LIVE')+'</span><span data-el="metrics"></span><div class="player-bottom-actions">'+button('mute','sound',tr('كتم الصوت','Mute'))+button('restart','replay',tr('إعادة التشغيل','Reconnect'))+'</div></div></div>'+
+      '<div class="player-bottom-row"><span class="player-live" hidden><i></i>'+tr('بث مباشر','LIVE')+'</span><span data-el="metrics"></span><div class="player-bottom-actions">'+button('favorite','heart',tr('إضافة إلى المفضلة','Add to favorites'),'player-favorite')+button('mute','sound',tr('كتم الصوت','Mute'))+button('restart','replay',tr('إعادة التشغيل','Reconnect'))+'</div></div></div>'+
       '<div class="settings-panel" data-el="panel" hidden></div>';
     document.body.appendChild(shell);
     const q=(s)=>shell.querySelector(s), action=(a)=>q('[data-action="'+a+'"]'), el=(a)=>q('[data-el="'+a+'"]');
@@ -274,6 +317,8 @@
     action('retry').addEventListener('click',()=>{const c=els.ctx;if(c?.reopen)c.reopen();else c?.session?.retry();});
     action('restart').addEventListener('click',()=>els.ctx?.session?.retry());
     action('close').addEventListener('click',closePlayer);
+    action('favorite').setAttribute('data-favorite-control','');
+    action('favorite').addEventListener('click',()=>{const c=els.ctx;if(c?.library){pressFavorite(action('favorite'),c.item,c.library);showForState();}});
     action('mute').addEventListener('click',()=>{video.muted=!video.muted;showForState();});
     const jump=(n)=>{if(els.ctx&&!els.ctx.live&&Number.isFinite(video.duration)) video.currentTime=Math.max(0,Math.min(video.duration,video.currentTime+n));showForState();};
     action('back10').addEventListener('click',()=>jump(-10));action('forward10').addEventListener('click',()=>jump(10));
@@ -365,8 +410,8 @@
     if(!wasOpen)els.returnFocus=document.activeElement;
     stopSession(els);
     const live=item.kind==='channel';
-    const ctx={live,state:'loading',engine:'',fit:'contain',sleep:0,reopen:()=>openPlayer(item,library)};
-    els.ctx=ctx;video.controls=false;video.style.objectFit='contain';video.playbackRate=1;
+    const ctx={item,library,live,state:'loading',engine:'',fit:'contain',sleep:0,reopen:()=>openPlayer(item,library)};
+    els.ctx=ctx;action('favorite').hidden=!library;action('favorite').disabled=false;if(library)bindFavoriteButton(action('favorite'),item,library);video.controls=false;video.style.objectFit='contain';video.playbackRate=1;
     shell.classList.add('open');shell.classList.remove('chrome-hidden');document.body.classList.add('player-open');
     titleEl.textContent=(live&&item.number!=null?'#'+item.number+' ':'')+item.name;
     el('format').textContent=live?tr('بث مباشر','Live TV'):tr('فيديو حسب الطلب','On demand');
@@ -453,6 +498,6 @@
     markActiveNav();
   });
 
-  global.TvproApp = { getLibrary, renderDemoBanner, resolveItem, openItem, openPlayer, closePlayer, toggleFavorite, isFavorite, toggleHiddenChannel, isHiddenChannel };
+  global.TvproApp = { getLibrary, renderDemoBanner, resolveItem, openItem, openPlayer, closePlayer, toggleFavorite, isFavorite, favoriteButton, toggleHiddenChannel, isHiddenChannel };
 })(window);
 

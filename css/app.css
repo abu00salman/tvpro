@@ -779,3 +779,18 @@ body.player-open { overflow:hidden; overscroll-behavior:none; }
  .filter-bar>select,.filter-bar>button,.filter-bar>input{width:100%;min-width:0;max-width:100%}
  .filter-bar input{font-size:16px}
 }
+
+/* Favorite controls are separate buttons, not nested inside the playable card. */
+.card-with-favorite { position:relative; }
+.card__open { display:flex;flex-direction:column;align-items:stretch;width:100%;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer; }
+.card__open:focus-visible .card__poster { outline:3px solid rgb(var(--accent));outline-offset:3px; }
+.card__favorite { position:absolute;z-index:3;top:6px;right:6px;width:36px;height:36px;display:grid;place-items:center;border:1px solid #ffffff55;border-radius:50%;background:#101722d9;color:#fff;cursor:pointer;padding:0; }
+.card__favorite svg { width:20px;height:20px; }
+.card__favorite[aria-pressed="true"],.player-favorite[aria-pressed="true"] { color:#ff7188;border-color:#ff7188; }
+.card__favorite[aria-pressed="true"] svg,.player-favorite[aria-pressed="true"] svg { fill:currentColor; }
+.card-with-favorite .card__channel-num { top:auto;bottom:6px;left:50%;right:auto;transform:translateX(-50%); }
+.card-with-favorite .card__hide-btn { opacity:1; }
+.favorite-filter[aria-pressed="true"] { color:rgb(var(--accent));border-color:rgb(var(--accent));font-weight:700; }
+.card__favorite:focus-visible,.player-favorite:focus-visible { outline:2px solid #ff7188;outline-offset:2px; }
+
+.home-favorites { display:contents; }

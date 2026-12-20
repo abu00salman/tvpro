@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>TV Pro</title>
-<link rel="stylesheet" href="css/app.css?v=compat4">
+<link rel="stylesheet" href="css/app.css?v=favorites15">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#090d16">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -62,13 +62,13 @@
 <script src="js/demo.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
 <script src="js/vendor/mpegts.min.js"></script>
-<script src="js/rows.js?v=perf4"></script>
+<script src="js/rows.js?v=favorites15"></script>
 <script src="js/hero.js?v=compat4"></script>
 <script src="js/tmdb.js?v=compat4"></script>
 <script src="js/stream-engine.js?v=altare14"></script>
 <script src="js/xtream.js?v=altare14"></script>
 <script src="js/catalog.js?v=compat4"></script>
-<script src="js/app.js?v=altare14"></script>
+<script src="js/app.js?v=favorites15"></script>
 <script>
 (async function () {
   const heroEl = document.getElementById('heroSlider');
@@ -107,12 +107,18 @@
   const liveNow = visibleChannels.filter(c => c.live !== false).slice(0, 14);
   const historyEntries = Object.values(library.history || {}).sort((a,b) => (b.updatedAt||0)-(a.updatedAt||0));
   const continueItems = historyEntries.map(h => TvproApp.resolveItem(library,h.kind,h.itemId)).filter(Boolean).slice(0,14);
+  function renderFavorites(){
   const favoriteItems = Object.values(library.favorites || {}).sort((a,b)=>(b.addedAt||0)-(a.addedAt||0))
     .map(f => TvproApp.resolveItem(library,f.kind,f.key.slice(2))).filter(Boolean);
+  favRows.replaceChildren();
+  TvproRows.row(favRows, 'home.favorite_channels', favoriteItems.filter(i=>i.kind==='channel' && !(library.hiddenChannels||{})[i.id]).slice(0,14), open, {channel:true,href:'live.html?favorites=1'});
+  TvproRows.row(favRows, 'nav.favorites', favoriteItems.filter(i=>i.kind!=='channel').slice(0,14), open);
+  }
+  const favRows=document.createElement('div');favRows.className='home-favorites';
+  document.addEventListener('tvpro:favoritechange',e=>{if(e.detail.library===library)renderFavorites();});
   TvproRows.row(rowsEl, 'home.continue', continueItems, open, { wide: true });
   TvproRows.row(rowsEl, 'home.live_now', liveNow.length ? liveNow : visibleChannels.slice(0,14), open, { channel: true, href:'live.html' });
-  TvproRows.row(rowsEl, 'home.favorite_channels', favoriteItems.filter(i=>i.kind==='channel' && !(library.hiddenChannels||{})[i.id]).slice(0,14), open, {channel:true});
-  TvproRows.row(rowsEl, 'nav.favorites', favoriteItems.filter(i=>i.kind!=='channel').slice(0,14), open);
+  rowsEl.append(favRows);renderFavorites();
   TvproRows.row(rowsEl, 'home.new_movies', movies.slice(0,14), open, {href:'movies.html'});
   TvproRows.row(rowsEl, 'home.new_series', series.slice(0,14), open, {href:'series.html'});
   TvproRows.row(rowsEl,'nav.anime',latest(library.anime).slice(0,14),open,{href:'anime.html'});

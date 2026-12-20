@@ -50,6 +50,14 @@
       // Live TV only: lets the user hide dead/unwanted channels out of the grid, and switch
       // to a separate view listing only what's hidden to bring one back. Never applies to
       // movies/series/anime, which have no such concept.
+      let favoritesOnly=new URLSearchParams(location.search).get('favorites')==='1';
+      const favoriteFilter=document.createElement('button');
+      favoriteFilter.type='button';favoriteFilter.className='filter-select favorite-filter';
+      favoriteFilter.textContent=ar?'♥ المفضلة':'♥ Favorites';
+      favoriteFilter.setAttribute('aria-pressed',String(favoritesOnly));
+      favoriteFilter.addEventListener('click',()=>{favoritesOnly=!favoritesOnly;favoriteFilter.setAttribute('aria-pressed',String(favoritesOnly));apply();});
+      bar.prepend(favoriteFilter);
+      document.addEventListener('tvpro:favoritechange',e=>{if(favoritesOnly&&e.detail.library===library)apply();});
       let showingHidden = false;
       let hiddenToggleBtn = null;
       if (type === 'channels') {
@@ -89,7 +97,7 @@
         channelSearch.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(apply, 180); });
       }
       function apply() {
-        let items = all;
+        let items = favoritesOnly ? all.filter(i=>TvproApp.isFavorite(i,library)) : all;
         const bein = /be[\s._-]*in|بي[\s-]*إن|بي[\s-]*ان/i;
         const eight = /ثمانية|ثمانيه|thmanyah|thamania|thmany[a-z]*/i;
         if (sportsFilter?.value) items = items.filter(i => { const label = normalize(i.name + ' ' + (i.group || '')); return sportsFilter.value === 'bein' ? bein.test(label) && !/movie|cinema|drama|entertainment|أفلام/.test(label) : sportsFilter.value === 'thmanyah' ? eight.test(label) : bein.test(label) || eight.test(label) || /sport|رياض|كورة|football/.test(label); });
@@ -104,7 +112,7 @@
           items = items.filter((i) => showingHidden ? !!hidden[i.id] : !hidden[i.id]);
         }
         count.textContent=items.length.toLocaleString(ar?'ar':'en')+' '+(ar?(type==='channels'?'قناة':'عنوان'):(type==='channels'?'channels':'titles'));
-        if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; emptyEl.textContent = (type === 'channels' && showingHidden) ? TvproI18n.t('live.no_hidden') : (type==='anime'&&!all.length?(ar?'لا توجد عناصر مصنّفة أنمي في اشتراكك. تحقق من تصنيفات المزود أو استورد نسخة Xtream.':'No titles classified as anime in this subscription. Check provider categories or import an Xtream copy.'):TvproI18n.t('search.empty')); return; }
+        if (!items.length) { gridEl.innerHTML = ''; emptyEl.style.display = ''; emptyEl.textContent = favoritesOnly ? (ar?'لا توجد مفضلة مطابقة':'No matching favorites') : (type === 'channels' && showingHidden) ? TvproI18n.t('live.no_hidden') : (type==='anime'&&!all.length?(ar?'لا توجد عناصر مصنّفة أنمي في اشتراكك. تحقق من تصنيفات المزود أو استورد نسخة Xtream.':'No titles classified as anime in this subscription. Check provider categories or import an Xtream copy.'):TvproI18n.t('search.empty')); return; }
         emptyEl.style.display = 'none';
         const open = (item) => TvproApp.openItem(item, library);
         const channelOpts = type === 'channels' ? {

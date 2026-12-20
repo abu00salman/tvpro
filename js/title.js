@@ -46,7 +46,7 @@
     actions.append(playBtn);
     const fav=document.createElement('button');fav.type='button';fav.className='title-fav';
     function paintFav(){const active=TvproApp.isFavorite(item,library);fav.setAttribute('aria-pressed',String(active));fav.textContent=(active?'♥ ':'♡ ')+t(active?'title.favorited':'title.favorite');}
-    paintFav();fav.addEventListener('click',async()=>{await TvproApp.toggleFavorite(item,library);paintFav();});actions.append(fav);body.append(actions);
+    paintFav();document.addEventListener('tvpro:favoritechange',e=>{if(e.detail.library===library)paintFav();});fav.addEventListener('click',async()=>{fav.disabled=true;try{await TvproApp.toggleFavorite(item,library);}catch(_){global.alert(tr('تعذر حفظ المفضلة. حاول مجددًا.','Could not save favorite. Try again.'));}finally{fav.disabled=false;paintFav();}});actions.append(fav);body.append(actions);
     if(library.source==='demo'){const n=document.createElement('p');n.className='title-demo-note';n.textContent=t('title.demo_note');body.append(n);}
     hero.append(body);root.replaceChildren(hero);
     if(isSeries){

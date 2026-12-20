@@ -132,7 +132,13 @@
       meta.textContent = metaParts.join(' · ');
       btn.appendChild(meta);
     }
-    return btn;
+    const favorite=global.TvproApp?.favoriteButton(item);
+    if(!favorite)return btn;
+    const wrapper=document.createElement('div');
+    wrapper.className=btn.className+' card-with-favorite';
+    btn.className='card__open';
+    wrapper.append(btn,favorite);
+    return wrapper;
   }
 
   function row(container, titleKey, items, onOpen, opts) {
