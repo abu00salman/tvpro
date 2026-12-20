@@ -228,7 +228,7 @@
   function ensurePlayerShell() {
     if (playerEls) return playerEls;
     const shell=document.createElement('div');shell.className='player-shell';
-    shell.setAttribute('role','dialog');shell.setAttribute('aria-modal','true');shell.setAttribute('aria-label',tr('مشغل TV Pro','TV Pro player'));
+    shell.tabIndex=-1;shell.setAttribute('role','dialog');shell.setAttribute('aria-modal','true');shell.setAttribute('aria-label',tr('مشغل TV Pro','TV Pro player'));
     shell.innerHTML='<video playsinline preload="metadata"></video>'+
       '<div class="player-topbar">'+button('close','close',tr('إغلاق','Close'))+
       '<div class="player-heading"><h3 data-el="title"></h3><span data-el="format"></span></div>'+
@@ -354,7 +354,7 @@
     els.nextChBtn.onclick=show?()=>openPlayer(list[(index+1)%list.length],library):null;
   }
   function episodeKey(item){return item.episodeId!=null?String(item.episodeId):null;}
-  function historyEntry(item,library){if(!library?.history)return null;const key=global.TvproStorage.favoriteKey(item.kind,item.id);const h=library.history[key];const ep=episodeKey(item);return ep?h?.episodes?.[ep]:h;}
+  function historyEntry(item,library){if(library?.source!=='real'||!library?.history||!global.TvproStorage)return null;const key=global.TvproStorage.favoriteKey(item.kind,item.id);const h=library.history[key];const ep=episodeKey(item);return ep?h?.episodes?.[ep]:h;}
   function stopSession(els){
     const old=els.ctx;if(!old)return;
     old.save?.(true);old.historyCleanup?.();clearTimeout(old.sleepTimer);
@@ -422,6 +422,7 @@
     }
     ctx.session.start();
     els.sync();
+    if(!wasOpen)shell.focus({preventScroll:true});
   }
   function closePlayer() {
     if(!playerEls)return;
