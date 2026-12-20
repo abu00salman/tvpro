@@ -33,7 +33,8 @@
    *  query itself is clean, not just the comparison. */
   function normalizeTitle(name) {
     return String(name || '')
-      .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+      .replace(/\[[^\]]*\]/g, ' ')
+      .replace(/(?:\((?:19|20)\d{2}\)|\s+(?:19|20)\d{2})\s*$/g,' ')
       .replace(/\b(4k|2160p|1080p|720p|hdr|hd|sd|fhd|uhd)\b/gi, ' ')
       .replace(/[._]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -57,14 +58,14 @@
     url.searchParams.set('query', q);
     url.searchParams.set('include_adult', 'false');
     if (year) url.searchParams.set(endpoint === 'tv' ? 'first_air_date_year' : 'year', String(year));
-    let data;
+    let data;const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),8000);
     try {
-      const res = await fetch(url.toString(), { cache: 'no-store' });
+      const res = await fetch(url.toString(), { cache: 'no-store',signal:ctl.signal,referrerPolicy:'no-referrer' });
       if (!res.ok) return null;
       data = await res.json();
-    } catch (_e) { return null; }
+    } catch (_e) { return null; } finally{clearTimeout(timer);}
     const results = (data && data.results) || [];
-    const match = results.find(r=>similar(r.title||r.name,title)||similar(r.original_title||r.original_name,title));
+    const match = results.find(r=>(similar(r.title||r.name,title)||similar(r.original_title||r.original_name,title))&&(!year||String(r.release_date||r.first_air_date||'').slice(0,4)===String(year)));
     return match || null;
   }
 

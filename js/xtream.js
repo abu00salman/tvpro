@@ -16,7 +16,7 @@
     try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : 'http://' + t).origin; } catch (_e) { return t.replace(/\/+$/, ''); }
   }
 
-  async function api(secret, action, extraQuery, validate) {
+  async function api(secret, action, extraQuery, validate, timeoutMs=90000) {
     const base = new URL(serverOrigin(secret.server) + '/player_api.php');
     base.searchParams.set('username', secret.username);
     base.searchParams.set('password', secret.password);
@@ -26,7 +26,7 @@
       let data;try{data=JSON.parse(text);}catch{throw new Error('invalid-catalog');}
       if(data==null||(validate&&!validate(data)))throw new Error('invalid-catalog');
       return data;
-    });
+    },timeoutMs);
   }
 
   function b64(s) {
@@ -35,8 +35,8 @@
     catch (_e) { return s; }
   }
 
-  async function getVodInfo(secret, vodId) {
-    const data = await api(secret, 'get_vod_info', '&vod_id=' + encodeURIComponent(vodId),d=>!!(d?.info||d?.movie_data));
+  async function getVodInfo(secret, vodId, timeoutMs) {
+    const data = await api(secret, 'get_vod_info', '&vod_id=' + encodeURIComponent(vodId),d=>!!(d?.info||d?.movie_data),timeoutMs);
     const info = (data && data.info) || {};
     return {
       poster: info.movie_image || info.cover_big || info.cover || data?.movie_data?.stream_icon,

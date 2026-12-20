@@ -32,10 +32,10 @@
       const fallback = () => {
         poster.replaceChildren(); const name = document.createElement('span'); name.textContent = item.name; poster.append(name);
       };
-      if (item.logo) {
-        const img = document.createElement('img'); img.alt=''; img.decoding='async'; img.draggable=false;
-        poster.append(img); global.TvproRows.loadImageWithFallback(img,item.logo,fallback);
-      } else fallback();
+      const original=item.logo, tried=new Set();
+      function show(url,fail){const img=document.createElement('img');img.alt='';img.decoding='async';img.draggable=false;poster.replaceChildren(img);global.TvproRows.loadImageWithFallback(img,url,()=>{if(poster.isConnected){fallback();fail();}});}
+      async function enrich(){const urls=await global.TvproCatalog.artworkCandidates(item).catch(()=>[]);if(!poster.isConnected)return;const list=urls.filter(u=>!tried.has(u));function next(){if(poster.isConnected&&list.length)show(list.shift(),next);}next();}
+      if(original){tried.add(original);show(original,enrich);}else{fallback();Promise.resolve().then(enrich);}
       art.append(poster);
       const body = document.createElement('div'); body.className='cinema-feature-body';
       const type = document.createElement('div'); type.className='cinema-feature-type';

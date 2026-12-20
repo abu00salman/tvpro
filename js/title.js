@@ -19,13 +19,27 @@
     const hero=document.createElement('div');hero.className='title-hero';hero.style.setProperty('--h',item.hue??215);
     const back=document.createElement('button');back.type='button';back.className='icon-btn title-back';back.setAttribute('aria-label',t('title.back'));back.textContent=ar?'→':'←';
     back.addEventListener('click',()=>history.length>1?history.back():location.assign('index.html'));hero.append(back);
-    let media=null;
+    let media=null,paintRevision=0;
     function paintImage(){
-      const imgUrl=innerWidth<768?(item.logo||detail.backdrop):(detail.backdrop||item.logo);
+      const revision=++paintRevision,urls=[...new Set((innerWidth<768?[item.logo,detail.poster,detail.backdrop]:[detail.backdrop,detail.poster,item.logo]).filter(Boolean))];
       if(media)media.remove();
       const fallback=()=>{const d=document.createElement('div');d.className='title-hero__media';d.setAttribute('data-fallback','1');if(media)media.replaceWith(d);else hero.append(d);media=d;};
-      if(imgUrl){const img=document.createElement('img');img.className='title-hero__media';img.alt='';media=img;hero.insertBefore(img,hero.children[1]||null);TvproRows.loadImageWithFallback(img,imgUrl,()=>{if(media===img)fallback();});}
-      else fallback();
+      fallback();
+      const seen=new Set();let enriched=false;
+      async function next(){
+        if(revision!==paintRevision)return;
+        const url=urls.shift();
+        if(!url){
+          if(enriched)return;enriched=true;
+          const candidates=await TvproCatalog.artworkCandidates(item).catch(()=>[]);
+          if(revision!==paintRevision)return;
+          urls.push(...candidates.filter(u=>!seen.has(u)));if(urls.length)next();return;
+        }
+        seen.add(url);
+        const img=document.createElement('img');img.className='title-hero__media';img.alt='';media.replaceWith(img);media=img;
+        TvproRows.loadImageWithFallback(img,url,()=>{if(revision===paintRevision&&media===img){fallback();next();}});
+      }
+      next();
     }
     paintImage();
     const body=document.createElement('div');body.className='title-hero__body';

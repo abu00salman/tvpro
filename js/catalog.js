@@ -1,7 +1,7 @@
 /* Shared catalogue compatibility: derived fields are in-memory only, never rewrite saved playlists. */
 (function(g){
  'use strict';
- const yearOf=n=>Number(String(n||'').match(/\b(?:19|20)\d{2}\b/)?.[0])||undefined;
+ const yearOf=n=>Number(String(n||'').match(/\b(?:19|20)\d{2}\b(?=[\s)\]]*$)/)?.[0])||undefined;
  function http(value,base){
    if(Array.isArray(value))value=value[0];
    if(typeof value!=='string'||!value.trim()||/^(null|undefined|n\/a)$/i.test(value.trim()))return undefined;
@@ -51,31 +51,42 @@
    for(const i of channels)if(!i.logo)i.logo=logos.get(channelKey(i));
    return {movies,series,channels,anime:[...series,...movies].filter(isAnime),xtream:secret,playlistType:result.playlist?.type||result.secret?.type,epgUrl:result.playlist?.epgUrl};
  }
- // One small bounded queue, only for visible cards. No new external source without the user's configured TMDB key.
- let context=null,active=0,allocated=0;const queue=[],pending=new Map();
- function setContext(library){context=library;}
+ // Exact same title + kind + year can reuse the actual provider artwork across duplicates.
+ const titleKey=i=>{const n=String(i.name||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();return n&&i.year?i.kind+'|'+i.year+'|'+n:null;};
+ let context=null,active=0;const queue=[],pending=new Map(),duplicates=new Map();
+ function setContext(library){
+   context=library;pending.clear();duplicates.clear();
+   for(const item of [...(library.movies||[]),...(library.series||[])]){
+     const k=titleKey(item);if(!k||!item.logo)continue;
+     const urls=duplicates.get(k)||[];if(!urls.includes(item.logo)&&urls.length<3)urls.push(item.logo);duplicates.set(k,urls);
+   }
+ }
  function drain(){while(active<3&&queue.length){active++;queue.shift()().finally(()=>{active--;drain();});}}
- function artwork(item){
-   if(item.kind==='channel')return Promise.resolve(null);
+ function knownArtwork(item){return (duplicates.get(titleKey(item))||[]).filter(u=>u!==item.logo);}
+ function artworkCandidates(item){
+   if(item.kind==='channel')return Promise.resolve([]);
    const key=item.kind+':'+item.id;
    if(pending.has(key))return pending.get(key);
-   if(allocated>=30)return Promise.resolve(null);
-   allocated++;
+   if(pending.size>=750)pending.delete(pending.keys().next().value);
+   const lib=context;
    const p=new Promise(resolve=>{queue.push(async()=>{
-     let poster;
+     const urls=knownArtwork(item).slice();
+     const add=value=>{const url=http(value,lib?.xtream?.server||lib?.secret?.url);if(url&&url!==item.logo&&!urls.includes(url))urls.push(url);};
+     // A failed provider lookup must not suppress the independent TMDB fallback.
      try{
-       const ref=streamRef(item,context?.xtream);
+       const ref=streamRef(item,lib?.xtream);
        if(item.kind==='movie'&&ref?.kind==='movie'&&g.TvproXtream){
-         const info=await g.TvproXtream.getVodInfo(context.xtream,ref.id);
-         poster=http(info.poster,g.TvproXtream.serverOrigin(context.xtream.server));
-       }
-       if(!poster&&g.TvproTmdb&&await g.TvproTmdb.isConfigured()){
-         const extra=await g.TvproTmdb.enrich(item.kind,item.name,item.year);poster=http(extra?.poster);
+         const info=await g.TvproXtream.getVodInfo(lib.xtream,ref.id,9000);add(info.poster);
+       }else if((item.kind==='series'||item.kind==='anime')&&lib?.xtream&&g.TvproXtream){
+         const id=item.xtSeriesId??item.xt?.id??(/^s:\d+$/.test(String(item.id))?String(item.id).slice(2):null);
+         if(id){const data=await g.TvproXtream.api(lib.xtream,'get_series_info','&series_id='+encodeURIComponent(id),undefined,9000);add(data?.info?.cover||data?.info?.cover_big||data?.info?.movie_image);}
        }
      }catch(_){}
-     resolve(poster||null);
+     try{if(g.TvproTmdb&&await g.TvproTmdb.isConfigured()){const extra=await g.TvproTmdb.enrich(item.kind,item.name,item.year);add(extra?.poster);}}catch(_){}
+     resolve(urls);
    });drain();});
    pending.set(key,p);return p;
  }
- g.TvproCatalog={http,xtreamSecret,streamRef,streamUrl,isAnime,normalize,prepare,artwork,setContext};
+ function artwork(item){return artworkCandidates(item).then(urls=>urls[0]||null);}
+ g.TvproCatalog={http,xtreamSecret,streamRef,streamUrl,isAnime,normalize,prepare,artwork,knownArtwork,artworkCandidates,setContext};
 })(window);

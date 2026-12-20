@@ -5,37 +5,51 @@
 (function (global) {
   'use strict';
 
-  /** Real posters/logos come from the IPTV panel's own storage, which the gateway's own
-   *  comments note is often hotlink-protected (see tvpro-gateway-deno.ts: "many IPTV panels
-   *  serve posters/logos... from storage that only answers requests carrying a same-origin
-   *  Referer") — so, like video, a real item's image is routed through the same gateway
-   *  rather than fetched directly from the browser. Demo items have no `logo` at all. */
-  function posterUrl(item) {
-    if (!item.logo || !/^https?:\/\//i.test(item.logo)) return item.logo || null;
-    return global.TvproGateway ? global.TvproGateway.via(global.TvproGateway.GATEWAYS[0], item.logo) : item.logo;
+  // Direct HTTPS first, then a short-lived authenticated Altare ticket. Never send
+  // subscription image URLs through the retired public gateway.
+  function posterUrl(item){return item.logo||null;}
+  const imageQueue=[];let imageActive=0;
+  function drainImages(){while(imageActive<5&&imageQueue.length){const work=imageQueue.shift();imageActive++;Promise.resolve().then(work).catch(()=>{}).finally(()=>{imageActive--;drainImages();});}}
+  const ticketCache=new Map();
+  function artworkTicket(raw){
+    const gateway=global.TvproGateway;if(!gateway?.hasAccess())return Promise.resolve(null);
+    const existing=ticketCache.get(raw);if(existing&&existing.until>Date.now())return existing.job;
+    const job=gateway.ticket(raw,'auto').catch(()=>null);
+    if(ticketCache.size>=500)ticketCache.delete(ticketCache.keys().next().value);
+    ticketCache.set(raw,{job,until:Date.now()+5*60*1000});
+    job.then(url=>{if(!url&&ticketCache.get(raw)?.job===job)ticketCache.delete(raw);});return job;
   }
-
-  /** Walks the SAME gateway fallback chain the player uses (TvproGateway.routes) before
-   *  giving up on a poster/logo/backdrop — previously every image hit GATEWAYS[0] once and,
-   *  on any failure (that gateway down, hotlink check failing for just that host), went
-   *  straight to the placeholder even when a later gateway would have served it fine. A
-   *  non-absolute/local `rawUrl` (demo items, or a value that isn't a URL at all) is tried
-   *  as-is with no proxying, matching posterUrl()'s own behavior above. */
-  function loadImageWithFallback(img, rawUrl, onFail) {
-    if (!rawUrl) { onFail(); return; }
-    let routes=[rawUrl];
-    if(/^https?:\/\//i.test(rawUrl)&&global.TvproGateway){
-      try{const proxies=global.TvproGateway.routes(rawUrl);routes=/^https:/i.test(rawUrl)?[rawUrl,...proxies]:proxies;}catch(_){}
-    }
-    routes=[...new Set(routes)].slice(0,2);
-    let idx = 0;
-    function tryNext() {
-      if (idx >= routes.length) { onFail(); return; }
-      img.src = routes[idx++];
-    }
-    img.addEventListener('error', tryNext);
-    img.addEventListener('load',()=>img.removeEventListener('error',tryNext),{once:true});
-    tryNext();
+  function loadImageWithFallback(img,rawUrl,onFail=()=>{},onLoad=()=>{}){
+    if(!rawUrl){onFail();return;}
+    let source;try{source=new URL(rawUrl,location.href);if(!/^https?:$/.test(source.protocol)||source.username||source.password)throw Error();}catch{onFail();return;}
+    img.referrerPolicy='no-referrer';
+    const attempt=url=>new Promise(resolve=>{
+      let done=false,timer;
+      const finish=ok=>{if(done)return;done=true;clearTimeout(timer);img.removeEventListener('load',loaded);img.removeEventListener('error',failed);if(!ok)img.removeAttribute('src');resolve(ok);};
+      const loaded=()=>finish(img.naturalWidth>0),failed=()=>finish(false);
+      img.addEventListener('load',loaded);img.addEventListener('error',failed);
+      timer=setTimeout(failed,10000);img.loading='eager';img.src=url;
+      if(img.complete&&img.naturalWidth>0)loaded();
+    });
+    const work=async()=>{
+      if(!img.isConnected)return;
+      try{
+        if((source.protocol==='https:'||source.origin===location.origin)&&await attempt(source.href)){onLoad();return;}
+        if(!img.isConnected)return;
+        if(source.origin!==location.origin){
+          const proxy=await artworkTicket(source.href);
+          if(proxy&&img.isConnected&&await attempt(proxy)){onLoad();return;}
+        }
+      }catch(_){}
+      if(img.isConnected)onFail();
+    };
+    const enqueue=()=>{imageQueue.push(work);drainImages();};
+    // Only load cards near the viewport; a bounded queue avoids hundreds of calls on scroll.
+    if(typeof IntersectionObserver==='function'){
+      const target=img.parentElement||img;
+      const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();enqueue();}},{rootMargin:'250px'});
+      observer.observe(target);
+    }else enqueue();
   }
 
   function card(item, onOpen, opts) {
@@ -54,7 +68,6 @@
     poster.className = 'card__poster';
     poster.style.setProperty('--h', item.hue != null ? item.hue : 215);
     function showFallback() {
-      poster.querySelector('img')?.remove();
       poster.querySelector('.poster-fallback')?.remove();
       poster.setAttribute('data-fallback', '1');
       const span = document.createElement('span');
@@ -65,29 +78,34 @@
       else span.textContent = name;
       poster.prepend(span);
     }
+    // The honest title/brand placeholder stays visible until an image actually loads.
+    showFallback();
+    function display(url,onFail){
+      const img=document.createElement('img');img.alt='';img.decoding='async';img.className='poster-loading';
+      poster.prepend(img);
+      loadImageWithFallback(img,url,()=>{img.remove();onFail();},()=>{
+        img.classList.remove('poster-loading');poster.querySelector('.poster-fallback')?.remove();poster.removeAttribute('data-fallback');
+      });
+    }
     let enriched=false;
     function enrichIfVisible(){
       if(enriched||isChannel||!global.TvproCatalog)return;
       enriched=true;
-      const run=()=>global.TvproCatalog.artwork(item).then(url=>{
-        if(!url||!poster.isConnected||url===item.logo)return;
-        const img=document.createElement('img');img.alt='';img.decoding='async';
-        poster.prepend(img);loadImageWithFallback(img,url,()=>img.remove());
-        img.addEventListener('load',()=>{poster.querySelector('.poster-fallback')?.remove();poster.removeAttribute('data-fallback');},{once:true});
-      });
+      const run=async()=>{
+        if(!poster.isConnected)return;
+        const known=global.TvproCatalog.knownArtwork(item),seen=new Set([item.logo]);
+        const nextKnown=()=>{if(!poster.isConnected)return;const url=known.shift();if(url){seen.add(url);display(url,nextKnown);}else more();};
+        async function more(){const urls=await global.TvproCatalog.artworkCandidates(item).catch(()=>[]);if(!poster.isConnected)return;
+          const list=urls.filter(url=>url&&!seen.has(url));function next(){if(poster.isConnected&&list.length)display(list.shift(),next);}next();
+        }
+        nextKnown();
+      };
       if(typeof IntersectionObserver==='function'){
-        const obs=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){obs.disconnect();run();}},{rootMargin:'120px'});
+        const obs=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){obs.disconnect();run();}},{rootMargin:'250px'});
         obs.observe(poster);
-      }else run();
+      }else Promise.resolve().then(run);
     }
-    if (item.logo) {
-      const img = document.createElement('img');
-      img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
-      poster.appendChild(img);
-      loadImageWithFallback(img, item.logo, ()=>{showFallback();enrichIfVisible();});
-    } else {
-      showFallback();enrichIfVisible();
-    }
+    if(item.logo)display(item.logo,enrichIfVisible);else enrichIfVisible();
     if (item.kind === 'channel') {
       // The channel-tile layout already reads as "this is a live channel" on its own (logo
       // tile + number), so it shows only the number — a second "LIVE" badge in the same

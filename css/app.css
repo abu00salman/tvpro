@@ -794,3 +794,7 @@ body.player-open { overflow:hidden; overscroll-behavior:none; }
 .card__favorite:focus-visible,.player-favorite:focus-visible { outline:2px solid #ff7188;outline-offset:2px; }
 
 .home-favorites { display:contents; }
+
+/* Keep the title placeholder painted until verified artwork arrives. */
+.card__poster[data-fallback] > .poster-loading {position:absolute;inset:0;opacity:0;pointer-events:none;}
+.card__poster[data-fallback] > .poster-fallback {position:relative;z-index:1;padding:12px;text-align:center;overflow-wrap:anywhere;max-width:96%;}
