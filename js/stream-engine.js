@@ -34,7 +34,7 @@
     for(let i=0;i<Math.max(primary.length,alternatives.length);i++){
       if(primary[i])merged.push(primary[i]);if(alternatives[i])merged.push(alternatives[i]);
     }
-    if(opts.transcodeUrl)merged.push({url:opts.transcodeUrl,kind:'mpegts'});
+    if(opts.transcodeUrl)merged.push({url:opts.transcodeUrl,kind:'mpegts',converted:true});
     const candidates=merged.filter((v,i,a)=>a.findIndex(x=>x.url===v.url&&x.kind===v.kind)===i);
     let disposed=false, generation=0, timer=null, retryTimer=null, index=-1, attempt=null,
       engine=null, engineName='', state='idle', desired=true, switching=false, listener=null,
@@ -44,7 +44,7 @@
     function emit(phase,reason) {
       state=phase;
       onState({phase,reason:reason||'',attempt:Math.max(1,index+1),total:candidates.length,engine:engineName,
-        position:video.currentTime||0,failures:failures.slice()});
+        position:video.currentTime||0,failures:failures.slice(),converting:!!attempt?.converted});
     }
     function clearTimer(){ if(timer!==null) clearTimeout(timer); timer=null; }
     function visible(){ return !global.document || !global.document.hidden; }
@@ -55,7 +55,7 @@
       if(disposed || switching || !desired || !visible() || timer!==null || state==='error' || state==='ended') return;
       emit(phase || (started?'buffering':'loading'));
       const g=generation;
-      timer=setTimeout(()=>{timer=null;if(!disposed && g===generation && desired && visible()) fail(started?'stall':'timeout');},started?BUFFER_TIMEOUT:START_TIMEOUT);
+      timer=setTimeout(()=>{timer=null;if(!disposed && g===generation && desired && visible()) fail(started?'stall':'timeout');},started?BUFFER_TIMEOUT:attempt?.converted?25000:START_TIMEOUT);
     }
     function resetMedia() {
       generation++; clearTimer();
@@ -114,7 +114,7 @@
           hls.on(global.Hls.Events.ERROR,(_,data)=>{if(data?.fatal)failed(data.type==='mediaError'?'decode':'network');});
           hls.loadSource(attempt.url);hls.attachMedia(video);
         } else if(attempt.kind==='mpegts' && global.mpegts?.isSupported()){
-          engineName='mpegts.js';
+          engineName=attempt.converted?'ffmpeg · mpegts.js':'mpegts.js';
           const ts=global.mpegts.createPlayer({type:'mpegts',isLive:live,url:attempt.url},{enableWorker:true,enableStashBuffer:true,stashInitialSize:128*1024,liveBufferLatencyChasing:false,autoCleanupSourceBuffer:true});
           engine=ts;ts.on(global.mpegts.Events.ERROR,()=>failed('transport'));
           ts.attachMediaElement(video);ts.load();

@@ -433,7 +433,7 @@
       };
       el('status').textContent=titles[s.phase]||'';
       const details={gateway:tr('فعّل رمز بوابة Altare من الإعدادات ثم أعد المحاولة.','Activate the Altare gateway code in Settings, then try again.'),source:tr('لا يوجد رابط تشغيل لهذا العنصر.','No playable URL for this item.'),unsupported:tr('صيغة الفيديو أو الترميز غير مدعوم في المتصفح.','This format or codec may not be supported by your browser.'),decode:tr('تعذّر فك ترميز الفيديو من المصدر.','The browser could not decode this stream.'),network:tr('تحقق من اتصال الشبكة أو مصدر الاشتراك.','Check the connection or subscription source.'),timeout:tr('المصدر لم يستجب في الوقت المحدد.','The source did not respond in time.')};
-      el('status-detail').textContent=bad?(!global.TvproGateway.hasAccess()&&s.reason!=='source'?details.gateway:details[s.reason]||tr('لم تستجب مسارات التشغيل المتاحة. تحقق من المصدر وحاول مجددًا.','Available playback routes failed. Check the source and retry.')):busy&&s.total>1?tr('محاولة ','Attempt ')+s.attempt+' / '+s.total:'';
+      el('status-detail').textContent=bad?(!global.TvproGateway.hasAccess()&&s.reason!=='source'?details.gateway:details[s.reason]||tr('لم تستجب مسارات التشغيل المتاحة. تحقق من المصدر وحاول مجددًا.','Available playback routes failed. Check the source and retry.')):busy&&s.converting?tr('جارٍ تحويل البث إلى صيغة متوافقة…','Converting stream to a compatible format…'):busy&&s.total>1?tr('محاولة ','Attempt ')+s.attempt+' / '+s.total:'';
       if(bad&&s.reason==='source')retry.hidden=true;
       els.showChrome();
     }
@@ -453,7 +453,12 @@
         if(alt&&alt!==raw)alternatives.push({raw:alt,pending:gateway.routesFor(alt,global.TvproStream.classify(alt,live)==='hls'?'hls':'auto')});
       }
     }
-    const conversion=(!live&&/\.(?:mkv|avi|mov|mpg|mpeg|ts)(?:[?#]|$)/i.test(raw))?gateway.ticket(raw,'transcode').catch(()=>null):Promise.resolve(null);
+    // Live TS may carry a codec/pixel format the browser cannot decode. Request a
+    // compatibility ticket, but do not start conversion until the normal routes fail.
+    const liveSources=live?[raw,...alternatives.map(a=>a.raw)]:[];
+    const liveInput=liveSources.find(u=>/\.(?:ts|m2ts|mts)(?:[?#]|$)/i.test(u))||liveSources.find(u=>global.TvproStream.classify(u,true)==='mpegts');
+    const conversion=liveInput&&gateway.hasAccess()?gateway.ticket(liveInput,'transcode-live').catch(()=>null):
+      (!live&&/\.(?:mkv|avi|mov|mpg|mpeg|ts)(?:[?#]|$)/i.test(raw))?gateway.ticket(raw,'transcode').catch(()=>null):Promise.resolve(null);
     const [routes,transcodeUrl]=await Promise.all([routesPromise,conversion,...alternatives.map(async a=>{a.routes=await a.pending;})]);
     if(els.ctx!==ctx)return;
     ctx.session=global.TvproStream.create({video,raw,live,routes,alternatives,resume,transcodeUrl,gatewayRequired:!gateway.hasAccess(),onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
