@@ -2,8 +2,9 @@ import http from 'node:http';
 import https from 'node:https';
 import {lookup} from 'node:dns/promises';
 import {isIP} from 'node:net';
-import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
+import {Transform} from 'node:stream';
 import {spawn,spawnSync} from 'node:child_process';
 
 const port = Number(process.env.PORT || 3000);
@@ -19,7 +20,21 @@ const tickets = new Map(), reverse = new Map(), attempts = new Map();
 let active=0, conversions=0, cached, pending;
 const fault = (status,code) => Object.assign(new Error(code),{status,code});
 const hash = value => createHash('sha256').update(value).digest();
-const authorized = value => configured && typeof value==='string' && value.length<=256 && timingSafeEqual(hash(value),hash(access));
+const isAdmin = value => configured && typeof value==='string' && value.length<=256 && timingSafeEqual(hash(value),hash(access));
+const invitationTTL=24*60*60, deviceTTL=30*24*60*60;
+const redeemed=new Map(), issuedInvites=new Map();
+function signToken(scope,seconds,id=randomBytes(18).toString('base64url')){
+  const payload=scope+'.'+(Math.floor(Date.now()/1000)+seconds)+'.'+id;
+  return payload+'.'+createHmac('sha256',access).update('tvpro-v1:'+payload).digest('base64url');
+}
+function tokenInfo(value,scope){
+  if(!configured||typeof value!=='string'||value.length>256)return null;
+  const m=value.match(/^(invite|device)\.(\d{10,11})\.([A-Za-z0-9_-]{24})\.([A-Za-z0-9_-]{43})$/);
+  if(!m||m[1]!==scope||Number(m[2])<=Math.floor(Date.now()/1000))return null;
+  const sig=createHmac('sha256',access).update('tvpro-v1:'+m.slice(1,4).join('.')).digest('base64url');
+  return timingSafeEqual(hash(sig),hash(m[4]))?{id:m[3],exp:Number(m[2])}:null;
+}
+const authorized=value=>isAdmin(value)||!!tokenInfo(value,'device');
 
 export function publicIPv4(ip) {
   if(isIP(ip)!==4)return false;
@@ -65,6 +80,8 @@ async function upstream(u,method,range,signal,hops=0) {
 function sweep(){
   const now=Date.now(); for(const [id,t] of tickets)if(t.expires<=now){tickets.delete(id);if(reverse.get(t.key)===id)reverse.delete(t.key);}
   for(const [id,a] of attempts)if(a.until<=now)attempts.delete(id);
+  for(const [id,exp] of redeemed)if(exp*1000<=now)redeemed.delete(id);
+  for(const [id,exp] of issuedInvites)if(exp*1000<=now)issuedInvites.delete(id);
 }
 setInterval(sweep,60000).unref();
 function issue(u,kind='auto',session=randomBytes(12).toString('hex'),expires=Date.now()+ttl){
@@ -119,21 +136,37 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(204,{'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600'});return res.end();
     }
     if(['GET','HEAD'].includes(req.method)&&['/','/health','/status'].includes(url.pathname)){
-      const info={status:'ok',service:'tvpro',version:'1.4',revision:'altare14-r2',gatewayConfigured:configured,transcode:ffmpeg};
+      const info={status:'ok',service:'tvpro',version:'1.4',revision:'invite16',invites:configured,gatewayConfigured:configured,transcode:ffmpeg};
       if(url.pathname==='/status')info.media=await mediaHealth();
       return json(200,info);
     }
-    if(req.method==='POST'&&['/ticket','/access'].includes(url.pathname)){
+    if(req.method==='POST'&&['/ticket','/access','/invite','/redeem'].includes(url.pathname)){
       if(req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
       if(!configured)return json(503,{error:'gateway_not_configured'});
       // Bound guesses globally; the secret must be a randomly generated high-entropy code.
       const key='global';let a=attempts.get(key);if(!a||a.until<Date.now()){a={count:0,until:Date.now()+60000};attempts.set(key,a);}
-      if(!authorized((req.headers.authorization||'').replace(/^Bearer /,''))){if(++a.count>40)return json(429,{error:'rate_limited'});return json(401,{error:'access_required'});}
-      if(url.pathname==='/access')return json(200,{status:'ok',transcode:ffmpeg});
+      const bearer=(req.headers.authorization||'').replace(/^Bearer /,'');
+      const permitted=url.pathname==='/redeem'?!!tokenInfo(bearer,'invite'):url.pathname==='/invite'?isAdmin(bearer):authorized(bearer);
+      if(!permitted){if(++a.count>40)return json(429,{error:'rate_limited'});return json(401,{error:'access_required'});}
+      if(url.pathname==='/access')return json(200,{status:'ok',transcode:ffmpeg,admin:isAdmin(bearer)});
+      if(url.pathname==='/invite'){
+        sweep();if(issuedInvites.size>=20)return json(429,{error:'invite_limit'});
+        const invitation=signToken('invite',invitationTTL), info=tokenInfo(invitation,'invite');
+        issuedInvites.set(info.id,info.exp);
+        return json(200,{invitation,expiresIn:invitationTTL});
+      }
+      if(url.pathname==='/redeem'){
+        const info=tokenInfo(bearer,'invite');
+        // Only one successful redemption per live server; restart clears redemption bookkeeping.
+        sweep();if(redeemed.has(info.id))return json(409,{error:'invite_used'});
+        if(redeemed.size>=2000)return json(429,{error:'invite_limit'});
+        redeemed.set(info.id,info.exp);
+        return json(200,{token:signToken('device',deviceTTL),expiresIn:deviceTTL});
+      }
       let body;try{body=JSON.parse((await readBody(req,12288)).toString());}catch{return json(400,{error:'invalid_request'});}
       const u=sourceUrl(body.url);
       await pinned(u);
-      const kind=body.kind==='hls'?'hls':body.kind==='transcode'?'transcode':'auto';
+      const kind=body.kind==='hls'?'hls':body.kind==='transcode'?'transcode':body.kind==='catalog'?'catalog':'auto';
       if(kind==='transcode'&&!ffmpeg)return json(503,{error:'transcode_unavailable'});
       return json(200,{path:ticketPath(issue(u,kind)),expiresIn:ttl/1000});
     }
@@ -163,6 +196,15 @@ const server=http.createServer(async(req,res)=>{
       ctl.signal.addEventListener('abort',()=>child.kill('SIGKILL'),{once:true});
       res.writeHead(200,{'Content-Type':'video/mp2t'});
       child.stdin.on('error',()=>{});r.pipe(child.stdin);await pipeline(child.stdout,res);return;
+    }
+    if(t.kind==='catalog'&&req.method==='GET'){
+      if(!/^(?:text\/|binary\/octet-stream|application\/(?:json|[^;]*mpegurl|octet-stream|force-download|x-download|x-m3u|x-ndjson|xml))/.test(type)){r.destroy();return json(415,{error:'not_catalog'});}
+      const limit=64*1024*1024,len=Number(r.headers['content-length']);
+      if(len>limit){r.destroy();return json(413,{error:'body_too_large'});}
+      let bytes=0;
+      const guard=new Transform({transform(chunk,_encoding,done){bytes+=chunk.length;done(bytes>limit?fault(413,'body_too_large'):null,chunk);}});
+      res.writeHead(200,{'Content-Type':type,...(Number.isFinite(len)&&len>=0?{'Content-Length':len}:{})});
+      await pipeline(r,guard,res);return;
     }
     const manifest=t.kind==='hls'||/mpegurl/.test(type)||/\.m3u8$/i.test(u.pathname);
     if(manifest&&req.method==='GET'){

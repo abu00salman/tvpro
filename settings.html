@@ -47,37 +47,51 @@
     <button type="button" class="btn-secondary" id="gatewayClear">إلغاء التفعيل</button>
     <p id="gatewayStatus" class="eyebrow" role="status"></p>
   </form>
-  <h2 style="font-size:1.0625rem;margin:1.5rem 0 .75rem">Your playlists</h2>
+  <section id="invitePanel" class="settings-card" hidden>
+    <h3 id="inviteHeading">دعوة مشترك</h3>
+    <p id="inviteNote" class="eyebrow">رابط تفعيل خاص؛ صالح لمدة 24 ساعة.</p>
+    <button type="button" class="btn-primary" id="inviteCreate">إنشاء رابط تفعيل</button>
+    <div id="inviteResult" hidden>
+      <label for="inviteLink" id="inviteLinkLabel">رابط الدعوة</label>
+      <input type="text" id="inviteLink" readonly dir="ltr" autocomplete="off" style="width:100%;margin:8px 0">
+      <button type="button" class="filter-select" id="inviteCopy">نسخ الرابط</button>
+      <button type="button" class="filter-select" id="inviteShare">مشاركة الرابط</button>
+    </div>
+    <p id="inviteStatus" class="eyebrow" role="status"></p>
+  </section>
+  <h2 id="playlistHeading" style="font-size:1.0625rem;margin:1.5rem 0 .75rem">Your playlists</h2>
   <div id="playlistList"></div>
 
-  <h2 style="font-size:1.0625rem;margin:1.5rem 0 .5rem">Add a playlist</h2>
+  <h2 id="addHeading" style="font-size:1.0625rem;margin:1.5rem 0 .5rem">Add a playlist</h2>
   <form id="addPlaylistForm" class="settings-form">
-    <label>Name
+    <label><span id="nameLabel">Name</span>
       <input type="text" id="plName" placeholder="My playlist" maxlength="60">
     </label>
-    <label>Source type
+    <label><span id="typeLabel">Source type</span>
       <select id="plType">
         <option value="xtream">Xtream Codes</option>
         <option value="m3u">M3U playlist URL</option>
+        <option value="m3u-file">M3U file</option>
       </select>
     </label>
     <div id="xtreamFields">
-      <label>Server URL
-        <input type="text" id="xtServer" placeholder="http://panel.example.com:8080">
+      <label><span id="serverLabel">Server URL</span>
+        <input type="text" id="xtServer" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="http://panel.example.com:8080">
       </label>
-      <label>Username
-        <input type="text" id="xtUser">
+      <label><span id="userLabel">Username</span>
+        <input type="text" id="xtUser" dir="ltr" autocapitalize="none" spellcheck="false" autocomplete="off">
       </label>
-      <label>Password
-        <input type="password" id="xtPass">
+      <label><span id="passLabel">Password</span>
+        <input type="password" id="xtPass" dir="ltr" autocomplete="off">
       </label>
     </div>
     <div id="m3uFields" style="display:none">
-      <label>M3U URL
-        <input type="text" id="m3uUrl" placeholder="https://example.com/playlist.m3u">
+      <label><span id="m3uLabel">M3U URL</span>
+        <input type="text" id="m3uUrl" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://example.com/playlist.m3u">
       </label>
     </div>
-    <button type="submit" class="btn-primary" style="align-self:flex-start">Add playlist</button>
+    <div id="fileFields" style="display:none"><label><span id="fileLabel">M3U file</span><input id="m3uFile" type="file" accept=".m3u,.m3u8,text/plain,application/x-mpegURL"></label></div>
+    <button type="submit" class="btn-primary" id="addSubmit" style="align-self:flex-start">Add playlist</button>
     <p id="addStatus" class="eyebrow"></p>
   </form>
 
@@ -105,10 +119,10 @@
 </nav>
 
 <script src="js/i18n.js?v=cinema2"></script>
-<script src="js/storage.js"></script>
+<script src="js/storage.js?v=invite16"></script>
 <script src="js/tmdb.js?v=compat4"></script>
-<script src="js/gateway.js?v=altare14"></script>
-<script src="js/xtream.js?v=altare14"></script>
+<script src="js/gateway.js?v=invite16"></script>
+<script src="js/xtream.js?v=invite16"></script>
 <script src="js/demo.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
 <script src="js/rows.js?v=favorites15"></script>
@@ -116,8 +130,8 @@
 <script src="js/stream-engine.js?v=altare14"></script>
 <script src="js/catalog.js?v=compat4"></script>
 <script src="js/app.js?v=favorites15"></script>
-<script src="js/playlist-import.js?v=compat4"></script>
-<script src="js/settings.js?v=altare14"></script>
+<script src="js/playlist-import.js?v=invite16"></script>
+<script src="js/settings.js?v=invite16"></script>
 </body>
 </html>
 

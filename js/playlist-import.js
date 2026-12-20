@@ -57,11 +57,14 @@
 
   async function fetchXtreamLibrary(secret) {
     const origin = TvproXtream.serverOrigin(secret.server);
-    const [liveCats, liveList, vodCats, vodList, seriesCats, seriesList] = await Promise.all([
+    const results = await Promise.allSettled([
       categoryMap(secret, 'get_live_categories'), TvproXtream.api(secret, 'get_live_streams', '', Array.isArray),
       categoryMap(secret, 'get_vod_categories'), TvproXtream.api(secret, 'get_vod_streams', '', Array.isArray),
       categoryMap(secret, 'get_series_categories'), TvproXtream.api(secret, 'get_series', '', Array.isArray),
     ]);
+    const failed=results.filter((r,i)=>i%2===1&&r.status==='rejected');
+    if(failed.length===3)throw failed[0].reason;
+    const [liveCats,liveList,vodCats,vodList,seriesCats,seriesList]=results.map((r,i)=>r.status==='fulfilled'?r.value:i%2===0?new Map():[]);
 
     const channels = (Array.isArray(liveList) ? liveList : []).flatMap((e, n) => {
       const id = e.stream_id; if (!id) return [];
@@ -98,7 +101,7 @@
       }];
     });
 
-    return { channels, movies, series };
+    return { channels, movies, series, unavailable:failed.length };
   }
 
   // ---- M3U content-type heuristics (disclosed, conservative) ----
@@ -155,7 +158,7 @@
       const url=resolveUrl(line,base),i=pending;pending=null;
       if(!url||!/^https?:/i.test(url))continue;
       const key=i.name+'|'+url;if(seen.has(key))continue;seen.add(key);
-      const path=new URL(url).pathname,seriesPath=/\/series\/[^/]+\/[^/]+\/[^/]+$/i.test(path),moviePath=/\/movie\/[^/]+\/[^/]+\/[^/]+$/i.test(path);
+      let path;try{path=new URL(url).pathname;}catch{continue;}const seriesPath=/\/series\/[^/]+\/[^/]+\/[^/]+$/i.test(path),moviePath=/\/movie\/[^/]+\/[^/]+\/[^/]+$/i.test(path);
       const isVod=VOD_EXT.test(url)||seriesPath||moviePath;
       const ep=(isVod||/\bS\d{1,2}E\d{1,3}\b/i.test(i.name))?parseEpisode(i.name):null;
       if(ep&&ep.series){

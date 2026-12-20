@@ -261,9 +261,13 @@
       secret: secretPlain ? await encryptSecret(secretPlain) : undefined,
     };
     const library = { playlistId: id, channels, movies, series };
-    await storePut(db, 'playlists', playlist);
-    await storePut(db, 'libraries', library);
-    await storePut(db, 'kv', id, 'activePlaylist');
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(['playlists','libraries','kv'],'readwrite');
+      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('storage-aborted'));
+      tx.objectStore('playlists').put(playlist);
+      tx.objectStore('libraries').put(library);
+      tx.objectStore('kv').put(id,'activePlaylist');
+    });
     return { playlist, library };
   }
 

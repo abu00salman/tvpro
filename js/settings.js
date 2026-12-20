@@ -79,15 +79,41 @@
     const gatewayStatus=document.getElementById('gatewayStatus');
     const gatewayCode=document.getElementById('gatewayCode');
     const gateway=window.TvproGateway;
-    function showGateway(){gatewayStatus.textContent=gateway.hasAccess()?tr('البوابة مفعلة لهذه الجلسة.','Gateway active for this session.'):tr('أدخل رمز الوصول الذي يوفره مدير الموقع.','Enter the gateway access code from the site owner.');}
+    const invitePanel=document.getElementById('invitePanel'),inviteLink=document.getElementById('inviteLink'),inviteStatus=document.getElementById('inviteStatus');
+    let gatewayCheck=0;
+    async function showGateway(){
+      const check=++gatewayCheck;invitePanel.hidden=true;
+      if(!gateway.hasAccess()){gatewayStatus.textContent=tr('فعّل البوابة عبر رابط دعوة من مدير الموقع أو رمز الوصول.','Activate with an invitation link or access code.');return;}
+      gatewayStatus.textContent=tr('جارٍ التحقق من البوابة…','Checking gateway…');
+      try{const info=await gateway.accessInfo();if(check!==gatewayCheck)return;
+        gatewayStatus.textContent=info.admin?tr('البوابة مفعلة — صلاحيات المدير.','Gateway active — administrator.'):tr('البوابة مفعلة على جهازك.','Gateway active on this device.');
+        invitePanel.hidden=!info.admin;
+      }catch(e){if(check!==gatewayCheck)return;gatewayStatus.textContent=tr('لم يتم التحقق من البوابة. أعد التفعيل أو حاول لاحقًا.','Could not verify gateway. Reactivate or try later.');}
+    }
     showGateway();
+    const label=(id,a,b)=>{document.getElementById(id).textContent=tr(a,b);};
+    label('playlistHeading','اشتراكاتك','Your playlists');label('addHeading','إضافة اشتراك','Add a playlist');
+    label('nameLabel','اسم الاشتراك','Name');label('typeLabel','نوع الاشتراك','Source type');
+    label('serverLabel','عنوان الخادم','Server URL');label('userLabel','اسم المستخدم','Username');label('passLabel','كلمة المرور','Password');
+    label('m3uLabel','رابط M3U','M3U URL');label('fileLabel','ملف M3U','M3U file');label('addSubmit','إضافة الاشتراك','Add playlist');
+    label('inviteHeading','دعوة مشترك','Invite a viewer');label('inviteNote','أنشئ رابطًا خاصًا صالحًا لمدة 24 ساعة. يفعّل جهاز المشترك لمدة 30 يومًا دون مشاركة رمز المدير.','Create a private link valid for 24 hours. Activates the viewer for 30 days without sharing the administrator code.');
+    label('inviteCreate','إنشاء رابط تفعيل','Create activation link');label('inviteLinkLabel','رابط الدعوة','Invitation link');
+    label('inviteCopy','نسخ الرابط','Copy link');label('inviteShare','مشاركة الرابط','Share link');
+    document.getElementById('inviteCreate').onclick=async()=>{
+      const button=document.getElementById('inviteCreate');button.disabled=true;inviteStatus.textContent='';
+      try{inviteLink.value=await gateway.createInvite();document.getElementById('inviteResult').hidden=false;inviteStatus.textContent=tr('أرسل الرابط لشخص واحد تثق به.','Send the link privately to one trusted person.');}
+      catch(_){inviteStatus.textContent=tr('تعذر إنشاء الدعوة. تحقق من تفعيل المدير وحاول لاحقًا.','Could not create invitation. Check administrator activation and try later.');}finally{button.disabled=false;}
+    };
+    document.getElementById('inviteCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteLink.value);inviteStatus.textContent=tr('تم النسخ.','Copied.');}catch{inviteLink.select();inviteStatus.textContent=tr('انسخ الرابط المحدد.','Copy the selected link.');}};
+    document.getElementById('inviteShare').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'TV Pro',url:inviteLink.value});else await navigator.clipboard.writeText(inviteLink.value);}catch{}};
+
     gatewayForm.addEventListener('submit',async e=>{
       e.preventDefault();const button=document.getElementById('gatewaySubmit');button.disabled=true;
       try{await gateway.activate(gatewayCode.value);gatewayCode.value='';showGateway();}
       catch{gatewayStatus.textContent=tr('لم يتم التفعيل. تأكد من الرمز وأن الخادم مفعّل.','Activation failed. Check the code and server.');}
       finally{button.disabled=false;}
     });
-    document.getElementById('gatewayClear').onclick=()=>{gateway.clearAccess();gatewayCode.value='';showGateway();};
+    document.getElementById('gatewayClear').onclick=()=>{gateway.clearAccess();gatewayCode.value='';inviteLink.value='';document.getElementById('inviteResult').hidden=true;showGateway();};
 
     const typeSel = document.getElementById('plType');
     const xtreamFields = document.getElementById('xtreamFields');
@@ -95,8 +121,10 @@
     function syncFields() {
       const isXtream = typeSel.value === 'xtream';
       xtreamFields.style.display = isXtream ? '' : 'none';
-      m3uFields.style.display = isXtream ? 'none' : '';
+      m3uFields.style.display = typeSel.value==='m3u' ? '' : 'none';
+      document.getElementById('fileFields').style.display=typeSel.value==='m3u-file'?'':'none';
     }
+    typeSel.options[1].textContent=tr('رابط قائمة M3U','M3U playlist URL');typeSel.options[2].textContent=tr('ملف M3U من الجهاز','M3U file');
     typeSel.addEventListener('change', syncFields);
     syncFields();
 
@@ -107,10 +135,10 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       submitBtn.disabled = true;
-      statusBox(statusEl, 'info', t('title.loading'));
+      statusBox(statusEl, 'info', tr('جارٍ استيراد الاشتراك… قد تستغرق القوائم الكبيرة نحو دقيقة.','Importing subscription… large lists may take about a minute.'));
       try {
         const name = document.getElementById('plName').value.trim() || 'My playlist';
-        let result;
+        let result, unavailable=0;
         if (typeSel.value === 'xtream') {
           const secretPlain = {
             type: 'xtream',
@@ -119,28 +147,44 @@
             password: document.getElementById('xtPass').value,
           };
           if (!secretPlain.server || !secretPlain.username || !secretPlain.password) throw new Error('missing-fields');
-          const lib = await TvproPlaylistImport.fetchXtreamLibrary(secretPlain);
+          const lib = await TvproPlaylistImport.fetchXtreamLibrary(secretPlain);unavailable=lib.unavailable||0;
           if (!lib.channels.length && !lib.movies.length && !lib.series.length) throw new Error('empty');
           result = await TvproStorage.createPlaylist({ type: 'xtream', name, secretPlain, ...lib });
         } else {
-          const url = document.getElementById('m3uUrl').value.trim();
-          if (!url) throw new Error('missing-fields');
-          const res = await TvproGateway.fetchWithFallback(url, {}, 15000);
-          const text = await res.text();
-          if (!/#EXTM3U|#EXTINF/i.test(text.slice(0, 4096))) throw new Error('not-m3u');
-          const lib = TvproPlaylistImport.parseM3U(text,url);
+          const fileMode=typeSel.value==='m3u-file';
+          let url='',text;
+          if(fileMode){
+            const file=document.getElementById('m3uFile').files[0];if(!file)throw new Error('missing-fields');if(file.size>64*1024*1024)throw new Error('catalog-too-large');text=await file.text();
+          }else{
+            url=document.getElementById('m3uUrl').value.trim();if(!url)throw new Error('missing-fields');
+            if(!/^https?:\/\//i.test(url))url='http://'+url;
+            text=await TvproGateway.fetchCatalog(url);
+          }
+          if (!/#EXTM3U|#EXTINF/i.test(text.slice(0, 4096))||/#EXT-X-(?:TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)/i.test(text.slice(0,4096))) throw new Error('not-m3u');
+          const lib = TvproPlaylistImport.parseM3U(text,url||undefined);
           if (!lib.channels.length && !lib.movies.length && !lib.series.length) throw new Error('empty');
-          result = await TvproStorage.createPlaylist({ type: 'm3u-url', name, secretPlain: { type: 'm3u-url', url }, ...lib });
+          result = await TvproStorage.createPlaylist({ type: fileMode?'m3u-file':'m3u-url', name, secretPlain: fileMode?undefined:{ type: 'm3u-url', url }, ...lib });
         }
-        statusBox(statusEl, 'ok', 'Added "' + result.playlist.name + '" (' + result.playlist.counts.channels + ' channels, ' +
-          result.playlist.counts.movies + ' movies, ' + result.playlist.counts.series + ' series). Reloading…');
+        statusBox(statusEl,'ok',tr('تمت إضافة الاشتراك: ','Subscription added: ')+fmtCounts(result.playlist.counts)+(unavailable?tr(' — بعض أقسام المزود لم تستجب.',' — Some provider categories did not respond.'):''));
         await renderPlaylists();
-        setTimeout(() => { location.href = 'index.html'; }, 1200);
+        setTimeout(() => { location.href = 'index.html'; }, unavailable?5000:1200);
       } catch (err) {
-        const msg = err && err.message === 'missing-fields' ? 'Please fill in every field.'
-          : err && err.message === 'empty' ? 'No channels/movies/series were returned — check the login details.'
-          : err && err.message === 'not-m3u' ? 'That URL did not return a valid M3U playlist.'
-          : 'Could not reach the provider. Check the server address and subscription details.';
+        const messages={
+          'missing-fields':tr('أكمل الحقول المطلوبة.','Fill in the required fields.'),
+          'empty':tr('لم يرجع المزود أي قنوات أو أفلام. تحقق من الاشتراك.','No titles returned. Check your subscription.'),
+          'not-m3u':tr('هذا ليس رابط قائمة M3U صالحًا.','This is not a valid M3U playlist.'),
+          'gateway-access-required':tr('فعّل بوابة Altare أولاً باستخدام الدعوة أو الرمز.','Activate Altare first using an invite or access code.'),
+          'gateway-unavailable':tr('بوابة Altare غير متاحة الآن.','Altare gateway is currently unavailable.'),
+          'source-not-allowed':tr('عنوان المزود أو منفذه غير مسموح به في البوابة.','The provider address or port is not permitted by the gateway.'),
+          'invalid-source':tr('عنوان الخادم غير صالح.','Invalid server address.'),
+          'catalog-timeout':tr('انتهت مهلة استجابة المزود. حاول مجددًا أو استورد ملف M3U.','Provider timed out. Retry or import an M3U file.'),
+          'catalog-too-large':tr('القائمة أكبر من الحد المدعوم (64 ميغابايت).','Playlist exceeds the supported 64 MB limit.'),
+          'provider-http-401':tr('رفض المزود بيانات الاشتراك (401).','Provider rejected subscription credentials (401).'),
+          'provider-http-403':tr('رفض المزود الاتصال (403). تحقق من المزود وصلاحية الاشتراك.','Provider denied access (403). Check the provider and subscription.'),
+          'provider-http-404':tr('مسار الاشتراك غير موجود لدى المزود (404).','Subscription endpoint not found (404).'),
+          'invalid-catalog':tr('استجابة المزود ليست بيانات Xtream صالحة.','Provider did not return valid Xtream data.')
+        };
+        const msg=messages[err?.message]||tr('تعذر الاستيراد. تحقق من اتصال المزود أو جرّب استيراد ملف M3U.','Import failed. Check the provider or try importing an M3U file.');
         statusBox(statusEl, 'error', msg);
       } finally {
         submitBtn.disabled = false;

@@ -22,20 +22,11 @@
     base.searchParams.set('password', secret.password);
     if (action) base.searchParams.set('action', action);
     const url = base.toString() + (extraQuery || '');
-    // Respect the same custom gateway setting used for playback, and bound both the
-    // response headers and JSON body. Never expose API credentials in error text.
-    for (const route of [...(url.startsWith("https:")?[url]:[]), ...await global.TvproGateway.routesFor(url)]) {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 9000);
-      try {
-        const res = await fetch(route, {signal:ctl.signal,cache:'no-store'});
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (data == null || (validate && !validate(data))) continue;
-        return data;
-      } catch (_) {} finally {clearTimeout(timer);}
-    }
-    throw new Error('xtream-unavailable');
+    return global.TvproGateway.fetchCatalog(url,text=>{
+      let data;try{data=JSON.parse(text);}catch{throw new Error('invalid-catalog');}
+      if(data==null||(validate&&!validate(data)))throw new Error('invalid-catalog');
+      return data;
+    });
   }
 
   function b64(s) {
