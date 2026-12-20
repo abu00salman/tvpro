@@ -27,7 +27,7 @@
     if(/^https?:\/\//i.test(rawUrl)&&global.TvproGateway){
       try{const proxies=global.TvproGateway.routes(rawUrl);routes=/^https:/i.test(rawUrl)?[rawUrl,...proxies]:proxies;}catch(_){}
     }
-    routes=[...new Set(routes)];
+    routes=[...new Set(routes)].slice(0,2);
     let idx = 0;
     function tryNext() {
       if (idx >= routes.length) { onFail(); return; }
@@ -160,7 +160,8 @@
     container.appendChild(section);
   }
 
-  const GRID_PAGE_SIZE = 60;
+  const GRID_PAGE_SIZE = 24;
+  const groupObservers = new WeakMap();
   const gridObservers = new WeakMap();
 
   /** Renders the first page of a grid immediately, then grows it a page at a time as the
@@ -198,8 +199,17 @@
    *  own compact tile grid — the TiviMate-style "browse by category" layout the live-TV
    *  reference design uses, instead of one flat alphabetical wall of channels. */
   function groupedChannelGrid(container, items, onOpen, opts) {
+    groupObservers.get(container)?.disconnect();
     container.innerHTML = '';
     container.className = 'channel-groups';
+    const pending = new WeakMap();
+    const groupObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting) {
+        groupObserver.unobserve(entry.target);
+        const render = pending.get(entry.target); pending.delete(entry.target); if (render) render();
+      }
+    }, {rootMargin:'200px'}) : null;
+    if (groupObserver) groupObservers.set(container, groupObserver);
     const byGroup = new Map();
     items.forEach((item) => {
       const key = item.genre || item.group || '';
@@ -217,9 +227,10 @@
       h.textContent = key || (global.TvproI18n ? global.TvproI18n.t('filter.all') : 'Other');
       section.appendChild(h);
       const gridEl = document.createElement('div');
-      grid(gridEl, byGroup.get(key), onOpen, Object.assign({ channel: true }, opts));
       section.appendChild(gridEl);
       container.appendChild(section);
+      const render = () => { gridEl.style.minHeight = ''; grid(gridEl, byGroup.get(key), onOpen, Object.assign({ channel: true }, opts)); };
+      if (groupObserver) { gridEl.style.minHeight = '180px'; pending.set(gridEl, render); groupObserver.observe(gridEl); } else render();
     });
   }
 
