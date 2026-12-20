@@ -44,9 +44,10 @@
 <div id="status" class="muted"></div>
 <div id="list"></div>
 
+<script src="js/gateway.js?v=altare14"></script>
 <script>
 (() => {
-  const GATEWAYS = ['https://gateway.tv-pro.app', 'https://tvpro-gateway.abu00salman-r.workers.dev'];
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -89,8 +90,8 @@
     base.searchParams.set('username', secret.username);
     base.searchParams.set('password', secret.password);
     for (const [k, v] of Object.entries(params)) base.searchParams.set(k, v);
-    for (const gw of GATEWAYS) {
-      const res = await timed(via(gw, base.toString()));
+    for (const route of [...(base.protocol==='https:'?[base.toString()]:[]),...await TvproGateway.routesFor(base.toString())]) {
+      const res = await timed(route);
       if (res.err || !res.r.ok) continue;
       try { return await res.r.json(); } catch { continue; }
     }
@@ -224,3 +225,4 @@
 </script>
 </body>
 </html>
+

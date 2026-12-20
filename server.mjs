@@ -1,35 +1,186 @@
 import http from 'node:http';
+import https from 'node:https';
+import {lookup} from 'node:dns/promises';
+import {isIP} from 'node:net';
+import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
+import {pipeline} from 'node:stream/promises';
+import {spawn,spawnSync} from 'node:child_process';
 
 const port = Number(process.env.PORT || 3000);
 const origin = 'https://tv-pro.app';
-let cached, pending;
-async function mediaHealth() {
-  if (cached && Date.now()-cached.at < 30000) return cached.value;
-  if (pending) return pending;
-  pending = (async () => {
-    let value = 'unavailable';
-    try {
-      const r = await fetch('https://media.tv-pro.app/health', {signal:AbortSignal.timeout(4000),redirect:'error'});
-      if (r.ok) { const data = await r.json(); if(data.status === 'online') value = 'online'; }
-    } catch {}
-    cached = {at:Date.now(),value};
-    return value;
-  })().finally(()=>{pending=null;});
+const access = process.env.TVPRO_ACCESS_CODE || '';
+const configured = access.length >= 24;
+const ffmpeg = process.env.TVPRO_ENABLE_TRANSCODE === '1' &&
+  spawnSync('ffmpeg',['-version'],{stdio:'ignore',timeout:3000}).status===0;
+const maxRequests = 80, maxTickets = 24000, ttl = 6*60*60*1000;
+const ports = new Set(['80','443','8000','8080','8443','25461',...(process.env.TVPRO_SOURCE_PORTS||'').split(',').filter(x=>/^\d{1,5}$/.test(x))]);
+const tickets = new Map(), reverse = new Map(), attempts = new Map();
+let active=0, conversions=0, cached, pending;
+const fault = (status,code) => Object.assign(new Error(code),{status,code});
+const hash = value => createHash('sha256').update(value).digest();
+const authorized = value => configured && typeof value==='string' && value.length<=256 && timingSafeEqual(hash(value),hash(access));
+
+export function publicIPv4(ip) {
+  if(isIP(ip)!==4)return false;
+  const [a,b,c] = ip.split('.').map(Number);
+  return !(a===0||a===10||a===127||a>=224||a===169&&b===254||a===172&&b>=16&&b<=31||
+    a===192&&(b===168||b===0||b===2||b===88&&c===99)||a===100&&b>=64&&b<=127||
+    a===198&&(b===18||b===19||b===51&&c===100)||a===203&&b===0&&c===113);
+}
+export function sourceUrl(value,base) {
+  if(typeof value!=='string'||value.length>8192)throw fault(400,'invalid_source');
+  let u;try{u=new URL(value,base);}catch{throw fault(400,'invalid_source');}
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||!ports.has(u.port||(u.protocol==='https:'?'443':'80'))||
+    u.hostname.endsWith('.')||!u.hostname.includes('.')||u.hostname.endsWith('.local')||
+    u.hostname==='tv-pro.app'||u.hostname.endsWith('.tv-pro.app')||u.hostname==='tvpro.go.altare.global'||
+    (isIP(u.hostname)&&!publicIPv4(u.hostname)))throw fault(400,'source_not_allowed');
+  u.hash='';
+  return u;
+}
+async function pinned(u) {
+  const result=await lookup(u.hostname,{all:true,family:4});
+  if(!result.length||result.some(x=>!publicIPv4(x.address)))throw fault(400,'source_not_allowed');
+  return result[0].address;
+}
+async function upstream(u,method,range,signal,hops=0) {
+  if(signal.aborted)throw fault(499,'cancelled');
+  if(hops>4)throw fault(502,'too_many_redirects');
+  const ip=await pinned(u);
+  const r=await new Promise((resolve,reject)=>{
+    const transport=u.protocol==='https:'?https:http;
+    const req=transport.request(u,{method,signal,agent:false,family:4,
+      lookup:(_h,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4),
+      headers:{accept:'*/*','accept-encoding':'identity',...(range?{range}:{})}},resolve);
+    req.setTimeout(18000,()=>req.destroy(fault(504,'upstream_timeout')));
+    req.once('error',reject);req.end();
+  });
+  if([301,302,303,307,308].includes(r.statusCode)){
+    const loc=r.headers.location;r.destroy();
+    if(!loc)throw fault(502,'invalid_redirect');
+    return upstream(sourceUrl(loc,u),method,range,signal,hops+1);
+  }
+  return {r,u};
+}
+function sweep(){
+  const now=Date.now(); for(const [id,t] of tickets)if(t.expires<=now){tickets.delete(id);if(reverse.get(t.key)===id)reverse.delete(t.key);}
+  for(const [id,a] of attempts)if(a.until<=now)attempts.delete(id);
+}
+setInterval(sweep,60000).unref();
+function issue(u,kind='auto',session=randomBytes(12).toString('hex'),expires=Date.now()+ttl){
+  const key=session+'\0'+kind+'\0'+u.href;
+  let id=reverse.get(key);if(id&&tickets.get(id)?.expires>Date.now())return id;
+  if(tickets.size>=maxTickets){sweep();if(tickets.size>=maxTickets)throw fault(429,'ticket_limit');}
+  id=randomBytes(24).toString('base64url');
+  tickets.set(id,{url:u.href,kind,session,expires,key});reverse.set(key,id);return id;
+}
+const ticketPath=id=>'/stream/'+id;
+export function rewriteHls(text,base,make){
+  if(!/^\uFEFF?#EXTM3U\b/.test(text))throw fault(502,'invalid_manifest');
+  if(/#EXT-X-(?:DEFINE|CONTENT-STEERING)\b/i.test(text))throw fault(415,'unsupported_manifest');
+  const uri=s=>make(sourceUrl(s,base));
+  return text.split(/\r?\n/).map(line=>{
+    if(!line.trim())return line;
+    if(line.startsWith('#'))return line.replace(/\bURI="([^"]+)"/g,(_m,s)=>'URI="'+uri(s)+'"');
+    return uri(line.trim());
+  }).join('\n');
+}
+async function readBody(stream,limit){
+  const chunks=[];let bytes=0;
+  for await(const chunk of stream){bytes+=chunk.length;if(bytes>limit)throw fault(413,'body_too_large');chunks.push(chunk);}
+  return Buffer.concat(chunks);
+}
+async function mediaHealth(){
+  if(cached&&Date.now()-cached.at<30000)return cached.value;
+  if(pending)return pending;
+  pending=(async()=>{let value='unavailable';try{const r=await fetch('https://media.tv-pro.app/health',{signal:AbortSignal.timeout(3500),redirect:'error'});if(r.ok&&(await r.json()).status==='online')value='online';}catch{}cached={at:Date.now(),value};return value;})().finally(()=>{pending=null;});
   return pending;
 }
-const server = http.createServer(async (req,res)=>{
-  res.setHeader('Cache-Control','no-store');
-  res.setHeader('X-Content-Type-Options','nosniff');
-  if(req.headers.origin===origin) res.setHeader('Access-Control-Allow-Origin',origin);
+const concurrent=new Map();
+function take(t){
+  const n=concurrent.get(t.session)||0;
+  if(active>=maxRequests||n>=12)throw fault(429,'busy');
+  active++;concurrent.set(t.session,n+1);
+  return ()=>{active--;const left=(concurrent.get(t.session)||1)-1;if(left)concurrent.set(t.session,left);else concurrent.delete(t.session);};
+}
+const server=http.createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
   res.setHeader('Vary','Origin');
-  const json=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(req.method==='HEAD'?undefined:JSON.stringify(data));};
+  if(req.headers.origin===origin)res.setHeader('Access-Control-Allow-Origin',origin);
+  res.setHeader('Access-Control-Expose-Headers','Content-Length, Content-Range, Accept-Ranges, Content-Type');
+  const json=(status,data)=>{if(res.headersSent){res.destroy();return;}res.writeHead(status,{'Content-Type':'application/json'});res.end(req.method==='HEAD'?undefined:JSON.stringify(data));};
+  const ctl=new AbortController();res.on('close',()=>ctl.abort());
+  let release, upstreamResponse, child, convert=false;
   try {
-    const url = new URL(req.url,'http://localhost');
-    if(!['GET','HEAD'].includes(req.method)) return json(405,{error:'method_not_allowed'});
-    if(url.pathname==='/' || url.pathname==='/health') return json(200,{status:'ok',service:'tvpro',version:'1.3',gatewayConfigured:false});
-    if(url.pathname==='/status') return json(200,{status:'ok',service:'tvpro',version:'1.3',media:await mediaHealth(),gatewayConfigured:false});
-    if(url.pathname==='/proxy') return json(503,{error:'gateway_not_configured'});
-    return json(404,{error:'not_found'});
-  } catch { return json(500,{error:'internal_error'}); }
+    const url=new URL(req.url,'http://localhost');
+    if(req.method==='OPTIONS'){
+      if(req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
+      res.writeHead(204,{'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600'});return res.end();
+    }
+    if(['GET','HEAD'].includes(req.method)&&['/','/health','/status'].includes(url.pathname)){
+      const info={status:'ok',service:'tvpro',version:'1.4',gatewayConfigured:configured,transcode:ffmpeg};
+      if(url.pathname==='/status')info.media=await mediaHealth();
+      return json(200,info);
+    }
+    if(req.method==='POST'&&['/ticket','/access'].includes(url.pathname)){
+      if(req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
+      if(!configured)return json(503,{error:'gateway_not_configured'});
+      // Bound guesses globally; the secret must be a randomly generated high-entropy code.
+      const key='global';let a=attempts.get(key);if(!a||a.until<Date.now()){a={count:0,until:Date.now()+60000};attempts.set(key,a);}
+      if(!authorized((req.headers.authorization||'').replace(/^Bearer /,''))){if(++a.count>40)return json(429,{error:'rate_limited'});return json(401,{error:'access_required'});}
+      if(url.pathname==='/access')return json(200,{status:'ok',transcode:ffmpeg});
+      let body;try{body=JSON.parse((await readBody(req,12288)).toString());}catch{return json(400,{error:'invalid_request'});}
+      const u=sourceUrl(body.url);
+      await pinned(u);
+      const kind=body.kind==='hls'?'hls':body.kind==='transcode'?'transcode':'auto';
+      if(kind==='transcode'&&!ffmpeg)return json(503,{error:'transcode_unavailable'});
+      return json(200,{path:ticketPath(issue(u,kind)),expiresIn:ttl/1000});
+    }
+    if(!['GET','HEAD'].includes(req.method))return json(405,{error:'method_not_allowed'});
+    const match=url.pathname.match(/^\/stream\/([A-Za-z0-9_-]{32})$/);
+    if(!match)return json(url.pathname==='/proxy'?401:404,{error:url.pathname==='/proxy'?'ticket_required':'not_found'});
+    if(req.headers.origin&&req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
+    const t=tickets.get(match[1]);if(!t||t.expires<=Date.now())return json(404,{error:'ticket_expired'});
+    release=take(t);
+    const range=req.headers.range;
+    if(range&&!/^bytes=(?:\d+-\d*|-\d+)$/.test(range))return json(416,{error:'invalid_range'});
+    const {r,u}=await upstream(sourceUrl(t.url),req.method,t.kind==='transcode'?undefined:range,ctl.signal);upstreamResponse=r;
+    if(r.statusCode<200||r.statusCode>=300){r.destroy();return json(r.statusCode>=400&&r.statusCode<=599?r.statusCode:502,{error:'upstream_http',status:r.statusCode});}
+    const type=String(r.headers['content-type']||'application/octet-stream').toLowerCase();
+    if(/text\/html|application\/(?:javascript|xhtml)|image\/svg/.test(type)){r.destroy();return json(415,{error:'not_media'});}
+    if(r.headers['content-encoding']&&r.headers['content-encoding']!=='identity'){r.destroy();return json(502,{error:'unsupported_encoding'});}
+    if(t.kind==='transcode'){
+      if(conversions>=1){r.destroy();return json(429,{error:'transcode_busy'});}
+      if(req.method==='HEAD'){r.destroy();return res.writeHead(200,{'Content-Type':'video/mp2t'}).end();}
+      if(/mpegurl|m3u8/i.test(type+u.pathname)){r.destroy();return json(415,{error:'transcode_manifest_unsupported'});}
+      conversions++;convert=true;
+      // Only bytes from the checked HTTP response reach FFmpeg; no upstream URL, file or network protocol access.
+      child=spawn('ffmpeg',['-nostdin','-hide_banner','-loglevel','error','-protocol_whitelist','pipe','-i','pipe:0',
+        '-map','0:v:0','-map','0:a:0?','-vf','scale=w=min(1920\\,iw):h=-2','-c:v','libx264','-preset','ultrafast','-threads','2',
+        '-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-f','mpegts','pipe:1'],{stdio:['pipe','pipe','ignore']});
+      child.on('error',()=>res.destroy());child.on('exit',()=>{if(!res.writableEnded)res.end();});
+      ctl.signal.addEventListener('abort',()=>child.kill('SIGKILL'),{once:true});
+      res.writeHead(200,{'Content-Type':'video/mp2t'});
+      child.stdin.on('error',()=>{});r.pipe(child.stdin);await pipeline(child.stdout,res);return;
+    }
+    const manifest=t.kind==='hls'||/mpegurl/.test(type)||/\.m3u8$/i.test(u.pathname);
+    if(manifest&&req.method==='GET'){
+      const text=(await readBody(r,24*1024*1024)).toString('utf8');
+      if(/(?:^|\n)#EXT-X-/i.test(text)){
+        const result=rewriteHls(text,u,v=>ticketPath(issue(v,'auto',t.session,t.expires)));
+        res.writeHead(200,{'Content-Type':'application/vnd.apple.mpegurl'});return res.end(result);
+      }
+      // An ordinary M3U catalogue must keep its provider URLs for the local parser.
+      if(!/^\uFEFF?#EXTM3U\b/.test(text))return json(502,{error:'invalid_manifest'});
+      res.writeHead(200,{'Content-Type':'application/x-mpegURL'});return res.end(text);
+    }
+    const headers={'Content-Type':type};
+    for(const name of ['content-length','content-range','accept-ranges'])if(r.headers[name])headers[name]=r.headers[name];
+    res.writeHead(r.statusCode,headers);
+    if(req.method==='HEAD'){r.destroy();return res.end();}
+    await pipeline(r,res);
+  }catch(e){if(!res.destroyed)json(e.status||502,{error:e.code&&e.status?e.code:'upstream_unavailable'});}
+  finally{upstreamResponse?.destroy();if(child&&!child.killed)child.kill('SIGKILL');if(convert)conversions--;release?.();}
 });
-server.listen(port,'0.0.0.0',()=>console.log('TV Pro listening on port '+port));
+server.requestTimeout=15000;server.headersTimeout=10000;
+if(process.env.TVPRO_TEST!=='1')server.listen(port,'0.0.0.0',()=>console.log('TV Pro 1.4 listening on port '+port));

@@ -45,9 +45,10 @@
   <div class="row"><button id="copy" class="ghost">نسخ التقرير</button></div>
 </div>
 
+<script src="js/gateway.js?v=altare14"></script>
 <script>
 (() => {
-  const GATEWAYS = ['https://gateway.tv-pro.app', 'https://tvpro-gateway.abu00salman-r.workers.dev'];
+
   const $ = (id) => document.getElementById(id);
   let secrets = [];
   const redact = (s) => { let out = String(s); for (const x of secrets) if (x && x.length > 1) out = out.split(x).join('***').split(encodeURIComponent(x)).join('***'); return out; };
@@ -104,10 +105,16 @@
 
     let res = await timed(playlistUrl);
     if (res.err) { step('✗', 'bad', 'القائمة: لا اتصال (' + res.err + ')'); return badge('bad', 'فشل'); }
-    let r = res.r, body = await r.text().catch(() => '');
+    let r = res.r;
+    if(r.ok&&!/mpegurl/i.test(r.headers.get('content-type')||'')&&!/\.m3u8(?:[?#]|$)/i.test(playlistUrl)){
+      const reader=r.body?.getReader();let sample;try{sample=await Promise.race([reader?.read(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),5000))]);}catch{}finally{reader?.cancel().catch(()=>{});}
+      if(sample?.value?.length){step('✓','ok','وصلت بيانات الفيديو: '+sample.value.length+' bytes');return badge('ok','وصل البث');}
+      step('✗','bad','لم تصل بيانات الفيديو');return badge('bad','فشل');
+    }
+    const bodyText = await r.text().catch(() => '');let body=bodyText;
     const info = (resp, ms) => 'HTTP ' + resp.status + ' · ' + (resp.headers.get('content-type') || '-') + ' · ' + ms + 'ms' + (resp.headers.get('x-tvpro-error') ? ' · ' + resp.headers.get('x-tvpro-error') : '') + (resp.headers.get('x-tvpro-upstream-status') ? ' · upstream ' + resp.headers.get('x-tvpro-upstream-status') : '');
     if (!r.ok || !body.trimStart().startsWith('#EXTM3U')) { step('✗', 'bad', 'القائمة: ' + info(r, res.ms), body.slice(0, 300)); return badge('bad', 'فشل'); }
-    step('✓', 'ok', 'القائمة: ' + info(r, res.ms), body.slice(0, 220));
+    step('✓', 'ok', 'القائمة: ' + info(r, res.ms), '');
     let base = playlistUrl;
     if (body.includes('#EXT-X-STREAM-INF')) {
       const v = firstUri(body, base);
@@ -115,7 +122,7 @@
       if (res.err) { step('✗', 'bad', 'قائمة الجودة: لا اتصال (' + res.err + ')'); return badge('bad', 'فشل'); }
       body = await res.r.text().catch(() => '');
       if (!res.r.ok || !body.includes('#EXTINF')) { step('✗', 'bad', 'قائمة الجودة: ' + info(res.r, res.ms), body.slice(0, 300)); return badge('bad', 'فشل'); }
-      step('✓', 'ok', 'قائمة الجودة: ' + info(res.r, res.ms), body.slice(0, 160));
+      step('✓', 'ok', 'قائمة الجودة: ' + info(res.r, res.ms), '');
       base = v;
     }
     const seg = firstUri(body, base);
@@ -148,8 +155,8 @@
     card.innerHTML = '<h3><span>حالة الاشتراك</span><span class="badge muted">…</span></h3><div class="steps"></div>';
     $('results').appendChild(card);
     const set = (cls, text, html) => { const b = card.querySelector('.badge'); b.className = 'badge ' + cls; b.textContent = text; card.querySelector('.steps').innerHTML = html; };
-    for (const gw of GATEWAYS) {
-      const res = await timed(via(gw, api), {}, 10000);
+    for (const route of [...(api.startsWith('https:')?[api]:[]),...await TvproGateway.routesFor(api)]) {
+      const res = await timed(route, {}, 10000);
       if (res.err || !res.r.ok) continue;
       let j; try { j = await res.r.json(); } catch { continue; }
       const u = (j && j.user_info) || {};
@@ -198,9 +205,9 @@
       const src = channelUrl(ch, secret);
       if (!src) { $('status').textContent = 'تعذّر تكوين رابط القناة.'; return; }
       const srcUrl = new URL(src);
-      $('status').innerHTML = 'القناة: <b>' + esc(ch.number + ' · ' + ch.name) + '</b><br><span class="host">' + esc(redact(src)) + '</span>';
-      lastLog = ['TV Pro diag ' + new Date().toISOString(), 'UA: ' + navigator.userAgent, 'Channel: ' + ch.number + ' ' + ch.name, 'Source: ' + redact(src) + '  (port ' + (srcUrl.port || 'default') + ')', ''];
-      const routes = [['مباشر (بدون بوابة)', src], ...GATEWAYS.map((g) => [g.replace(/^https:\/\//, ''), via(g, src)])];
+      $('status').innerHTML = 'القناة: <b>' + esc(ch.number + ' · ' + ch.name) + '</b><br><span class="host">' + esc(srcUrl.origin) + '</span>';
+      lastLog = ['TV Pro diag ' + new Date().toISOString(), 'UA: ' + navigator.userAgent, 'Channel: ' + ch.number + ' ' + ch.name, 'Source: ' + srcUrl.origin + '  (port ' + (srcUrl.port || 'default') + ')', ''];
+      const routes = [['مباشر (بدون بوابة)', src], ...(await TvproGateway.routesFor(src,/\.m3u8(?:[?#]|$)/i.test(src)?'hls':'auto')).map(u=>[new URL(u).hostname,u])];
       const acct = await accountInfo(secret, lastLog);
       if (acct && (!acct.ok || acct.full)) {
         // Opening a stream now would be refused and only add to the provider's count of attempts.
@@ -239,3 +246,4 @@
 </script>
 </body>
 </html>
+

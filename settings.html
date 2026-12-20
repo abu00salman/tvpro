@@ -38,6 +38,15 @@
     <p id="currentPlaylist" class="eyebrow"></p>
   </div>
 
+  <h2 id="gatewayHeading" style="font-size:1.0625rem;margin:1.5rem 0 .75rem">بوابة التشغيل — Altare</h2>
+  <form id="gatewayForm" class="settings-form">
+    <label id="gatewayLabel">رمز الوصول
+      <input type="password" id="gatewayCode" autocomplete="off" minlength="24" maxlength="256">
+    </label>
+    <button type="submit" class="btn-primary" id="gatewaySubmit">تفعيل البوابة</button>
+    <button type="button" class="btn-secondary" id="gatewayClear">إلغاء التفعيل</button>
+    <p id="gatewayStatus" class="eyebrow" role="status"></p>
+  </form>
   <h2 style="font-size:1.0625rem;margin:1.5rem 0 .75rem">Your playlists</h2>
   <div id="playlistList"></div>
 
@@ -98,16 +107,17 @@
 <script src="js/i18n.js?v=cinema2"></script>
 <script src="js/storage.js"></script>
 <script src="js/tmdb.js?v=compat4"></script>
-<script src="js/gateway.js"></script>
-<script src="js/xtream.js?v=compat4"></script>
+<script src="js/gateway.js?v=altare14"></script>
+<script src="js/xtream.js?v=altare14"></script>
 <script src="js/demo.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
 <script src="js/rows.js?v=compat4"></script>
 <script src="js/vendor/mpegts.min.js"></script>
-<script src="js/stream-engine.js?v=compat4"></script>
+<script src="js/stream-engine.js?v=altare14"></script>
 <script src="js/catalog.js?v=compat4"></script>
-<script src="js/app.js?v=compat4"></script>
+<script src="js/app.js?v=altare14"></script>
 <script src="js/playlist-import.js?v=compat4"></script>
-<script src="js/settings.js?v=compat4"></script>
+<script src="js/settings.js?v=altare14"></script>
 </body>
 </html>
+

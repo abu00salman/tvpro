@@ -10,6 +10,7 @@
     el.textContent = text;
   }
 
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   function fmtCounts(counts) {
     return counts.channels + ' channels · ' + counts.movies + ' movies · ' + counts.series + ' series';
   }
@@ -28,8 +29,8 @@
       row.style.display = 'flex'; row.style.alignItems = 'center'; row.style.gap = '1rem'; row.style.marginBottom = '.75rem';
       row.innerHTML =
         '<div style="flex:1">' +
-        '  <div style="font-weight:700">' + p.name + (p.active ? ' <span style="color:rgb(var(--accent));font-size:.8125rem;font-weight:600">● active</span>' : '') + '</div>' +
-        '  <div class="eyebrow" style="padding:0">' + p.type + ' · ' + fmtCounts(p.counts || { channels: 0, movies: 0, series: 0 }) + '</div>' +
+        '  <div style="font-weight:700">' + esc(p.name) + (p.active ? ' <span style="color:rgb(var(--accent));font-size:.8125rem;font-weight:600">● active</span>' : '') + '</div>' +
+        '  <div class="eyebrow" style="padding:0">' + esc(p.type) + ' · ' + fmtCounts(p.counts || { channels: 0, movies: 0, series: 0 }) + '</div>' +
         '</div>' +
         (p.active ? '' : '<button type="button" class="filter-select" data-action="switch">Switch</button>') +
         '<button type="button" class="filter-select" data-action="delete" style="color:rgb(var(--live))">Delete</button>';
@@ -73,6 +74,20 @@
         }catch(_){status.textContent=tr('لم يستجب المزود لطلب Xtream. قائمتك الأصلية ما زالت محفوظة.','The provider did not accept the Xtream request. Your original playlist is unchanged.');button.disabled=false;}
       });
     }
+
+    const gatewayForm=document.getElementById('gatewayForm');
+    const gatewayStatus=document.getElementById('gatewayStatus');
+    const gatewayCode=document.getElementById('gatewayCode');
+    const gateway=window.TvproGateway;
+    function showGateway(){gatewayStatus.textContent=gateway.hasAccess()?tr('البوابة مفعلة لهذه الجلسة.','Gateway active for this session.'):tr('أدخل رمز الوصول الذي يوفره مدير الموقع.','Enter the gateway access code from the site owner.');}
+    showGateway();
+    gatewayForm.addEventListener('submit',async e=>{
+      e.preventDefault();const button=document.getElementById('gatewaySubmit');button.disabled=true;
+      try{await gateway.activate(gatewayCode.value);gatewayCode.value='';showGateway();}
+      catch{gatewayStatus.textContent=tr('لم يتم التفعيل. تأكد من الرمز وأن الخادم مفعّل.','Activation failed. Check the code and server.');}
+      finally{button.disabled=false;}
+    });
+    document.getElementById('gatewayClear').onclick=()=>{gateway.clearAccess();gatewayCode.value='';showGateway();};
 
     const typeSel = document.getElementById('plType');
     const xtreamFields = document.getElementById('xtreamFields');
@@ -159,3 +174,4 @@
     });
   });
 })(window);
+

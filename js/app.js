@@ -271,7 +271,7 @@
     ['timeupdate','durationchange','loadedmetadata','play','pause','volumechange','resize','ended'].forEach(n=>video.addEventListener(n,sync));
     function toggle(){const c=els.ctx;if(!c?.session)return;if(c.state==='error'){c.session.retry();return;}if(c.state==='ended'){video.currentTime=0;c.session.play();}else if(video.paused)c.session.play();else c.session.pause();showForState();}
     action('toggle').addEventListener('click',toggle);
-    action('retry').addEventListener('click',()=>els.ctx?.session?.retry());
+    action('retry').addEventListener('click',()=>{const c=els.ctx;if(c?.reopen)c.reopen();else c?.session?.retry();});
     action('restart').addEventListener('click',()=>els.ctx?.session?.retry());
     action('close').addEventListener('click',closePlayer);
     action('mute').addEventListener('click',()=>{video.muted=!video.muted;showForState();});
@@ -365,7 +365,7 @@
     if(!wasOpen)els.returnFocus=document.activeElement;
     stopSession(els);
     const live=item.kind==='channel';
-    const ctx={live,state:'loading',engine:'',fit:'contain',sleep:0};
+    const ctx={live,state:'loading',engine:'',fit:'contain',sleep:0,reopen:()=>openPlayer(item,library)};
     els.ctx=ctx;video.controls=false;video.style.objectFit='contain';video.playbackRate=1;
     shell.classList.add('open');shell.classList.remove('chrome-hidden');document.body.classList.add('player-open');
     titleEl.textContent=(live&&item.number!=null?'#'+item.number+' ':'')+item.name;
@@ -387,14 +387,17 @@
         reconnecting:tr('إعادة الاتصال…','Reconnecting…'),error:tr('تعذّر تشغيل المصدر','Unable to play source'),paused:tr('اضغط تشغيل للمتابعة','Tap Play to continue')
       };
       el('status').textContent=titles[s.phase]||'';
-      const details={source:tr('لا يوجد رابط تشغيل لهذا العنصر.','No playable URL for this item.'),unsupported:tr('صيغة الفيديو أو الترميز غير مدعوم في المتصفح.','This format or codec may not be supported by your browser.'),decode:tr('تعذّر فك ترميز الفيديو من المصدر.','The browser could not decode this stream.'),network:tr('تحقق من اتصال الشبكة أو مصدر الاشتراك.','Check the connection or subscription source.'),timeout:tr('المصدر لم يستجب في الوقت المحدد.','The source did not respond in time.')};
-      el('status-detail').textContent=bad?(details[s.reason]||tr('لم تستجب مسارات التشغيل المتاحة. تحقق من المصدر وحاول مجددًا.','Available playback routes failed. Check the source and retry.')):busy&&s.total>1?tr('محاولة ','Attempt ')+s.attempt+' / '+s.total:'';
+      const details={gateway:tr('فعّل رمز بوابة Altare من الإعدادات ثم أعد المحاولة.','Activate the Altare gateway code in Settings, then try again.'),source:tr('لا يوجد رابط تشغيل لهذا العنصر.','No playable URL for this item.'),unsupported:tr('صيغة الفيديو أو الترميز غير مدعوم في المتصفح.','This format or codec may not be supported by your browser.'),decode:tr('تعذّر فك ترميز الفيديو من المصدر.','The browser could not decode this stream.'),network:tr('تحقق من اتصال الشبكة أو مصدر الاشتراك.','Check the connection or subscription source.'),timeout:tr('المصدر لم يستجب في الوقت المحدد.','The source did not respond in time.')};
+      el('status-detail').textContent=bad?(!global.TvproGateway.hasAccess()&&s.reason!=='source'?details.gateway:details[s.reason]||tr('لم تستجب مسارات التشغيل المتاحة. تحقق من المصدر وحاول مجددًا.','Available playback routes failed. Check the source and retry.')):busy&&s.total>1?tr('محاولة ','Attempt ')+s.attempt+' / '+s.total:'';
       if(bad&&s.reason==='source')retry.hidden=true;
       els.showChrome();
     }
     const raw=buildStreamUrl(item,library?.secret);
     if(!raw){state({phase:'error',reason:'source',total:0});return;}
-    let routes=[];try{routes=global.TvproGateway.routes(raw);}catch(_){}
+    state({phase:'loading',total:1});
+    const gateway=global.TvproGateway;
+    const kind=global.TvproStream.classify(raw,live);
+    const routesPromise=gateway.routesFor(raw,kind==='hls'?'hls':'auto');
     const h=historyEntry(item,library);
     const resume=!live&&h&&Number(h.position)>5&&Number(h.duration)-Number(h.position)>15 ? Number(h.position):0;
     const alternatives=[];
@@ -402,10 +405,13 @@
       const ref=global.TvproCatalog.streamRef(item,library.xtream);
       if(ref?.kind==='live'){
         const alt=global.TvproCatalog.streamUrl(library.xtream,ref,/\.m3u8(?:[?#]|$)/i.test(raw)?'ts':'m3u8');
-        if(alt&&alt!==raw)try{alternatives.push({raw:alt,routes:global.TvproGateway.routes(alt)});}catch(_){}
+        if(alt&&alt!==raw)alternatives.push({raw:alt,pending:gateway.routesFor(alt,global.TvproStream.classify(alt,live)==='hls'?'hls':'auto')});
       }
     }
-    ctx.session=global.TvproStream.create({video,raw,live,routes,alternatives,resume,onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
+    const conversion=(!live&&/\.(?:mkv|avi|mov|mpg|mpeg|ts)(?:[?#]|$)/i.test(raw))?gateway.ticket(raw,'transcode').catch(()=>null):Promise.resolve(null);
+    const [routes,transcodeUrl]=await Promise.all([routesPromise,conversion,...alternatives.map(async a=>{a.routes=await a.pending;})]);
+    if(els.ctx!==ctx)return;
+    ctx.session=global.TvproStream.create({video,raw,live,routes,alternatives,resume,transcodeUrl,gatewayRequired:!gateway.hasAccess(),onState:state,onTracks:tracks=>{if(els.ctx===ctx)buildSettingsPanel(els,ctx,tracks);}});
     // Save progress by playlist and episode, without storing source URLs or modifying subscriptions.
     if(library?.source==='real'&&library.playlistId&&!live){
       let lastTime=-1,lastWritten=0;
@@ -449,3 +455,4 @@
 
   global.TvproApp = { getLibrary, renderDemoBanner, resolveItem, openItem, openPlayer, closePlayer, toggleFavorite, isFavorite, toggleHiddenChannel, isHiddenChannel };
 })(window);
+

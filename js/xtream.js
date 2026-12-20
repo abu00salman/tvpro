@@ -24,7 +24,7 @@
     const url = base.toString() + (extraQuery || '');
     // Respect the same custom gateway setting used for playback, and bound both the
     // response headers and JSON body. Never expose API credentials in error text.
-    for (const route of global.TvproGateway.routes(url)) {
+    for (const route of [...(url.startsWith("https:")?[url]:[]), ...await global.TvproGateway.routesFor(url)]) {
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), 9000);
       try {
@@ -106,3 +106,4 @@
 
   global.TvproXtream = { serverOrigin, api, b64, getVodInfo, getSeriesInfo, normalizeSeasons, getShortEpg, getSimpleDataTable, getAccountInfo };
 })(window);
+

@@ -1,7 +1,7 @@
 /* TV Pro Playback 2 — format-aware media session, bounded failover, no credentials in status. */
 (function(global) {
   'use strict';
-  const START_TIMEOUT = 15000, BUFFER_TIMEOUT = 25000;
+  const START_TIMEOUT = 10000, BUFFER_TIMEOUT = 25000;
   function classify(raw, live) {
     let pathname;
     try { pathname = new URL(raw, 'https://tv-pro.app/').pathname.toLowerCase(); }
@@ -20,9 +20,8 @@
     // Local media never leaves its origin. Ordinary HTTPS VOD uses the browser first to
     // support byte-range seeking; for live/HLS retain the working gateway-first order.
     if (source.origin === new URL(base).origin) return [{ url:source.href, kind }];
-    const urls = (routeUrls || []).filter(Boolean);
-    const ordered = directAllowed ? ([source.href,...urls]) : urls;
-    return [...new Set(ordered)].map(url=>({url,kind}));
+    const routes=(routeUrls||[]).filter(Boolean).map(r=>typeof r==='string'?{url:r,kind}:{url:r.url,kind:r.kind||kind});
+    return directAllowed?[{url:source.href,kind},...routes]:routes;
   }
   function create(opts) {
     const {video,raw,live,onState=()=>{},onTracks=()=>{}} = opts;
@@ -35,6 +34,7 @@
     for(let i=0;i<Math.max(primary.length,alternatives.length);i++){
       if(primary[i])merged.push(primary[i]);if(alternatives[i])merged.push(alternatives[i]);
     }
+    if(opts.transcodeUrl)merged.push({url:opts.transcodeUrl,kind:'mpegts'});
     const candidates=merged.filter((v,i,a)=>a.findIndex(x=>x.url===v.url&&x.kind===v.kind)===i);
     let disposed=false, generation=0, timer=null, retryTimer=null, index=-1, attempt=null,
       engine=null, engineName='', state='idle', desired=true, switching=false, listener=null,
@@ -68,7 +68,7 @@
     function fail(reason) {
       if(disposed || switching || state==='error') return;
       failures.push(reason); remember(); switching=true; resetMedia();
-      if(index+1>=candidates.length && (!live || retryRound>=1)) {
+      if(index+1>=candidates.length && (!live || !started || retryRound>=1)) {
         switching=false; desired=false; emit('error',reason); return;
       }
       emit('reconnecting',reason);
@@ -142,7 +142,7 @@
     on(video,'pause',()=>{if(!switching&&!disposed&&video.readyState>=2&&state!=='error'&&!video.ended){desired=false;clearTimer();emit('paused');}});
     on(video,'ended',()=>{if(!disposed&&!switching){desired=false;clearTimer();emit('ended');}});
     if(global.document)on(global.document,'visibilitychange',()=>{if(!visible())clearTimer();else if(desired&&(video.readyState<3||video.paused))arm();});
-    function start(){if(!candidates.length){desired=false;emit('error','source');return;}next();}
+    function start(){if(!candidates.length){desired=false;emit('error',opts.gatewayRequired?'gateway':'source');return;}next();}
     function retry(){
       if(disposed)return;
       if(!candidates.length){desired=false;emit('error','source');return;}remember();switching=true;clearTimeout(retryTimer);resetMedia();
@@ -157,3 +157,4 @@
   }
   global.TvproStream={classify,buildCandidates,create};
 })(typeof window!=='undefined'?window:globalThis);
+
