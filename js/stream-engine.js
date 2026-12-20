@@ -1,7 +1,7 @@
 /* TV Pro Playback 2 — format-aware media session, bounded failover, no credentials in status. */
 (function(global) {
   'use strict';
-  const START_TIMEOUT = 13000, BUFFER_TIMEOUT = 15000;
+  const START_TIMEOUT = 8000, BUFFER_TIMEOUT = 15000;
   function classify(raw, live) {
     let pathname;
     try { pathname = new URL(raw, 'https://tv-pro.app/').pathname.toLowerCase(); }
@@ -21,7 +21,7 @@
     // support byte-range seeking; for live/HLS retain the working gateway-first order.
     if (source.origin === new URL(base).origin) return [{ url:source.href, kind }];
     const urls = (routeUrls || []).filter(Boolean);
-    const ordered = directAllowed ? (live ? [...urls,source.href] : [source.href,...urls]) : urls;
+    const ordered = directAllowed ? ([source.href,...urls]) : urls;
     return [...new Set(ordered)].map(url=>({url,kind}));
   }
   function create(opts) {
@@ -115,7 +115,7 @@
           hls.loadSource(attempt.url);hls.attachMedia(video);
         } else if(attempt.kind==='mpegts' && global.mpegts?.isSupported()){
           engineName='mpegts.js';
-          const ts=global.mpegts.createPlayer({type:'mpegts',isLive:live,url:attempt.url},{enableWorker:true,enableStashBuffer:true,liveBufferLatencyChasing:false,autoCleanupSourceBuffer:true});
+          const ts=global.mpegts.createPlayer({type:'mpegts',isLive:live,url:attempt.url},{enableWorker:true,enableStashBuffer:true,stashInitialSize:128*1024,liveBufferLatencyChasing:false,autoCleanupSourceBuffer:true});
           engine=ts;ts.on(global.mpegts.Events.ERROR,()=>failed('transport'));
           ts.attachMediaElement(video);ts.load();
         } else {
