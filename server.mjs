@@ -10,8 +10,9 @@ const port = Number(process.env.PORT || 3000);
 const origin = 'https://tv-pro.app';
 const access = process.env.TVPRO_ACCESS_CODE || '';
 const configured = access.length >= 24;
-const ffmpeg = process.env.TVPRO_ENABLE_TRANSCODE === '1' &&
-  spawnSync('ffmpeg',['-version'],{stdio:'ignore',timeout:3000}).status===0;
+const ffmpegProbe = process.env.TVPRO_ENABLE_TRANSCODE === '1' ?
+  spawnSync('ffmpeg',['-hide_banner','-encoders'],{encoding:'utf8',timeout:3000,maxBuffer:1024*1024}) : null;
+const ffmpeg = !!(ffmpegProbe?.status===0 && /\blibx264\b/.test(ffmpegProbe.stdout||'') && /\baac\b/.test(ffmpegProbe.stdout||''));
 const maxRequests = 80, maxTickets = 24000, ttl = 6*60*60*1000;
 const ports = new Set(['80','443','8000','8080','8443','25461',...(process.env.TVPRO_SOURCE_PORTS||'').split(',').filter(x=>/^\d{1,5}$/.test(x))]);
 const tickets = new Map(), reverse = new Map(), attempts = new Map();
@@ -118,7 +119,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(204,{'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600'});return res.end();
     }
     if(['GET','HEAD'].includes(req.method)&&['/','/health','/status'].includes(url.pathname)){
-      const info={status:'ok',service:'tvpro',version:'1.4',gatewayConfigured:configured,transcode:ffmpeg};
+      const info={status:'ok',service:'tvpro',version:'1.4',revision:'altare14-r2',gatewayConfigured:configured,transcode:ffmpeg};
       if(url.pathname==='/status')info.media=await mediaHealth();
       return json(200,info);
     }
