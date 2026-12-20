@@ -1,7 +1,7 @@
 /* TV Pro Playback 2 — format-aware media session, bounded failover, no credentials in status. */
 (function(global) {
   'use strict';
-  const START_TIMEOUT = 8000, BUFFER_TIMEOUT = 15000;
+  const START_TIMEOUT = 15000, BUFFER_TIMEOUT = 25000;
   function classify(raw, live) {
     let pathname;
     try { pathname = new URL(raw, 'https://tv-pro.app/').pathname.toLowerCase(); }
@@ -61,14 +61,14 @@
       generation++; clearTimer();
       if(listener) video.removeEventListener('error',listener);
       listener=null;
-      if(engine) { try { engine.destroy(); } catch(_){} engine=null; }
+      if(engine) { try { if(engine.unload) engine.unload(); if(engine.detachMediaElement) engine.detachMediaElement(); engine.destroy(); } catch(_){} engine=null; }
       try {video.pause();video.removeAttribute('src');video.load();}catch(_){}
       onTracks(null);
     }
     function fail(reason) {
       if(disposed || switching || state==='error') return;
       failures.push(reason); remember(); switching=true; resetMedia();
-      if(index+1>=candidates.length && (!live || retryRound>=1 || !started)) {
+      if(index+1>=candidates.length && (!live || retryRound>=1)) {
         switching=false; desired=false; emit('error',reason); return;
       }
       emit('reconnecting',reason);
@@ -92,7 +92,7 @@
     function next() {
       if(disposed) return;
       if(++index>=candidates.length) {
-        if(live && started && retryRound++<1 && candidates.length) index=0;
+        if(live && retryRound++<1 && candidates.length) index=0;
         else {desired=false;emit('error',failures.at(-1)||'source');return;}
       }
       attempt=candidates[index]; const gen=++generation;
