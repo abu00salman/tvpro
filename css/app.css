@@ -483,3 +483,22 @@ html[dir="ltr"] .epg-channel-cell, html[dir="ltr"] .epg-prog { direction: ltr; }
  .player-topbar { padding-inline:max(12px,env(safe-area-inset-left)); padding-top:6px; }
  .stream-status { bottom:40px; }
 }
+
+/* Ocean cinema visual system */
+:root:not([data-theme="light"]),:root[data-theme="dark"]{--base:8 22 33;--surface:13 35 49;--raised:20 48 63;--fg:239 249 252;--muted:157 187 199;--faint:123 156 170;--accent:55 190 224;--accent-soft:20 61 77;--line:rgba(148,208,229,.13);--line-strong:rgba(148,208,229,.24);color-scheme:dark}
+:root[data-theme="light"]{--base:232 243 248;--surface:250 253 255;--raised:216 235 243;--accent:0 116 151}
+body{background:radial-gradient(ellipse at 85% 0%,rgb(var(--accent)/.14),transparent 36rem),rgb(var(--base));min-height:100dvh}
+.tvx-header{height:60px;background:rgb(var(--base)/.85);padding-inline:16px;gap:10px}
+.tvx-logo{font-size:22px;letter-spacing:-1px;font-weight:850}.tvx-logo .dot{width:10px;height:10px;box-shadow:0 0 16px rgb(var(--accent)/.65)}
+.tvx-header-actions .icon-btn{background:rgb(var(--raised)/.65);width:34px;height:34px;font-size:12px}
+.tvx-tabbar{border-radius:24px;background:rgb(var(--surface)/.94);border:1px solid var(--line-strong)}
+.tvx-tabs{height:58px}.tvx-tabs a[aria-current="page"],.tvx-tabs button[aria-current="page"]{background:rgb(var(--accent)/.16);color:rgb(var(--accent))}
+main{padding:16px 16px 110px}main section{margin-bottom:24px}
+.row-head h2,main section>h2{font-size:18px;font-weight:700}.row-head{margin-bottom:12px}
+.row-scroll{gap:10px}.card__poster{border-radius:12px!important;overflow:hidden;box-shadow:0 6px 16px #0003}
+.card__title{font-size:12px;line-height:1.5;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card.card--channel{background:rgb(var(--surface));border:1px solid var(--line);border-radius:14px;padding:6px}
+.card--channel .card__poster,.card--channel .card__poster[data-fallback]{background:linear-gradient(145deg,#173b4b,#0a1c28)!important;border-radius:10px}
+.card--channel .card__poster::after{background:#259cbb;color:white;width:24px;height:24px;font-size:10px}
+.hero-play,.title-hero__actions .hero-play{background:#229fbe;color:white}
+@media(max-width:600px){.row-scroll .card{width:calc((100vw - 56px)/3)}.row-scroll .card--channel{width:calc((100vw - 56px)/3)}.row-scroll .card--wide{width:180px}.title-hero__media{max-height:48vh;object-fit:contain;background:rgb(var(--surface))}}
