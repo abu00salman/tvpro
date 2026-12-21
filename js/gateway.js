@@ -1,18 +1,32 @@
-/* TV Pro — direct HTTPS, then authenticated Altare media gateway. */
+/* TV Pro — direct HTTPS, then automatic public Altare session. */
 (function(global){
   'use strict';
   const API='https://api.tv-pro.app', KEY='tvpro:gatewayAccess', DEVICE='tvpro:gatewayDevice';
-  // Preserve one existing Cloudflare route until the user activates Altare; never send to Deno.
-  function legacy(raw){const u=new URL('https://gateway.tv-pro.app/proxy');u.searchParams.set('url',raw);return u.href;}
-  const hasAccess=()=>!!readCode();
+  const PUBLIC='tvpro:publicSession';
+  let viewer=null, sessionJob=null;
+  const hasAccess=()=>true; // No manual activation is required.
+  function savedViewer(){try{return JSON.parse(sessionStorage.getItem(PUBLIC)||'null');}catch{return null;}}
+  function dropViewer(){viewer=null;try{sessionStorage.removeItem(PUBLIC);}catch{}}
+  async function ensureViewer(){
+    viewer=viewer||savedViewer();
+    if(viewer?.expires>Date.now()+60000)return viewer.token;
+    if(!sessionJob)sessionJob=(async()=>{
+      const r=await post('/session',{},null);
+      if(!/^public\.[A-Za-z0-9_-]{32}$/.test(r.token))throw new Error('gateway-unavailable');
+      viewer={token:r.token,expires:Date.now()+r.expiresIn*1000};
+      try{sessionStorage.setItem(PUBLIC,JSON.stringify(viewer));}catch{}
+      return viewer.token;
+    })().finally(()=>{sessionJob=null;});
+    return sessionJob;
+  }
   function readCode(){try{const code=sessionStorage.getItem(KEY);if(code)return code;}catch{}try{const token=localStorage.getItem(DEVICE)||'';if(Number(token.split('.')[1])*1000>Date.now())return token;localStorage.removeItem(DEVICE);}catch{}return '';}
   function clearAccess(){try{sessionStorage.removeItem(KEY);}catch{}try{localStorage.removeItem(DEVICE);}catch{}}
   async function post(path,body,code,signal){
-    if(!code)throw new Error('gateway-access-required');
+    if(!code&&path!=='/session')throw new Error('gateway-access-required');
     const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000);
     const stop=()=>ctl.abort();if(signal?.aborted)stop();else signal?.addEventListener('abort',stop,{once:true});
     try{
-      const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+code},
+      const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json',...(code?{'Authorization':'Bearer '+code}:{})},
         body:JSON.stringify(body),cache:'no-store',signal:ctl.signal,redirect:'error'});
       if(!r.ok){let detail;try{detail=(await r.json()).error;}catch{}throw new Error(detail==='source_not_allowed'?'source-not-allowed':r.status===401?'gateway-access-required':r.status===503?'gateway-unavailable':r.status===409?'invite-used':'gateway-http-'+r.status);}
       return await r.json();
@@ -38,18 +52,22 @@
   async function ticket(raw,kind='auto',signal){
     const src=new URL(raw,location.href);
     if(!/^https?:$/.test(src.protocol))throw new Error('invalid-source');
-    const result=await post('/ticket',{url:src.href,kind},readCode(),signal);
+    let token=await ensureViewer(),result;
+    try{result=await post('/ticket',{url:src.href,kind},token,signal);}
+    catch(e){if(e.message!=='gateway-access-required')throw e;
+      if(viewer?.token===token)dropViewer();
+      token=await ensureViewer();result=await post('/ticket',{url:src.href,kind},token,signal);
+    }
     if(!/^\/stream\/[A-Za-z0-9_-]{32}$/.test(result.path))throw new Error('invalid-ticket');
     return API+result.path;
   }
   async function routesFor(raw,kind,signal){
-    if(!hasAccess()){try{return [legacy(new URL(raw,location.href).href)];}catch{return [];}}
     try{return [await ticket(raw,kind,signal)];}catch{return [];}
   }
   async function fetchWithFallback(raw,opts={},timeoutMs=15000){
     const src=new URL(raw,location.href), candidates=[];
     if(src.protocol==='https:')candidates.push(src.href);
-    if(hasAccess())candidates.push(null);else candidates.push(legacy(src.href));
+    candidates.push(null);
     let last=new Error('gateway-access-required');
     for(const direct of candidates){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
@@ -67,7 +85,7 @@
   async function fetchCatalog(raw,parse=x=>x,timeoutMs=90000){
     let src;try{src=new URL(raw);}catch{throw new Error('invalid-source');}
     if(!/^https?:$/.test(src.protocol)||src.username||src.password)throw new Error('invalid-source');
-    const candidates=hasAccess()?[null,...(src.protocol==='https:'?[src.href]:[])]:src.protocol==='https:'?[src.href]:[];
+    const candidates=[null,...(src.protocol==='https:'?[src.href]:[])];
     let last=new Error('gateway-access-required');
     for(const direct of candidates){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
@@ -84,7 +102,6 @@
         if(['source-not-allowed','catalog-too-large','provider-http-401','provider-http-403','provider-http-404','gateway-access-required'].includes(error.message)&&!direct)throw error;
       }finally{clearTimeout(timer);}
     }
-    if(!hasAccess()&&last instanceof TypeError)throw new Error('gateway-access-required');
     throw last;
   }
   global.TvproGateway={API,hasAccess,activate,clearAccess,accessInfo,createInvite,redeemInvite,ticket,routesFor,fetchWithFallback,fetchCatalog};

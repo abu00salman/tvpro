@@ -75,45 +75,11 @@
       });
     }
 
-    const gatewayForm=document.getElementById('gatewayForm');
-    const gatewayStatus=document.getElementById('gatewayStatus');
-    const gatewayCode=document.getElementById('gatewayCode');
-    const gateway=window.TvproGateway;
-    const invitePanel=document.getElementById('invitePanel'),inviteLink=document.getElementById('inviteLink'),inviteStatus=document.getElementById('inviteStatus');
-    let gatewayCheck=0;
-    async function showGateway(){
-      const check=++gatewayCheck;invitePanel.hidden=true;
-      if(!gateway.hasAccess()){gatewayStatus.textContent=tr('فعّل البوابة عبر رابط دعوة من مدير الموقع أو رمز الوصول.','Activate with an invitation link or access code.');return;}
-      gatewayStatus.textContent=tr('جارٍ التحقق من البوابة…','Checking gateway…');
-      try{const info=await gateway.accessInfo();if(check!==gatewayCheck)return;
-        gatewayStatus.textContent=info.admin?tr('البوابة مفعلة — صلاحيات المدير.','Gateway active — administrator.'):tr('البوابة مفعلة على جهازك.','Gateway active on this device.');
-        invitePanel.hidden=!info.admin;
-      }catch(e){if(check!==gatewayCheck)return;gatewayStatus.textContent=tr('لم يتم التحقق من البوابة. أعد التفعيل أو حاول لاحقًا.','Could not verify gateway. Reactivate or try later.');}
-    }
-    showGateway();
     const label=(id,a,b)=>{document.getElementById(id).textContent=tr(a,b);};
     label('playlistHeading','اشتراكاتك','Your playlists');label('addHeading','إضافة اشتراك','Add a playlist');
     label('nameLabel','اسم الاشتراك','Name');label('typeLabel','نوع الاشتراك','Source type');
     label('serverLabel','عنوان الخادم','Server URL');label('userLabel','اسم المستخدم','Username');label('passLabel','كلمة المرور','Password');
     label('m3uLabel','رابط M3U','M3U URL');label('fileLabel','ملف M3U','M3U file');label('addSubmit','إضافة الاشتراك','Add playlist');
-    label('inviteHeading','دعوة مشترك','Invite a viewer');label('inviteNote','أنشئ رابطًا خاصًا صالحًا لمدة 24 ساعة. يفعّل جهاز المشترك لمدة 30 يومًا دون مشاركة رمز المدير.','Create a private link valid for 24 hours. Activates the viewer for 30 days without sharing the administrator code.');
-    label('inviteCreate','إنشاء رابط تفعيل','Create activation link');label('inviteLinkLabel','رابط الدعوة','Invitation link');
-    label('inviteCopy','نسخ الرابط','Copy link');label('inviteShare','مشاركة الرابط','Share link');
-    document.getElementById('inviteCreate').onclick=async()=>{
-      const button=document.getElementById('inviteCreate');button.disabled=true;inviteStatus.textContent='';
-      try{inviteLink.value=await gateway.createInvite();document.getElementById('inviteResult').hidden=false;inviteStatus.textContent=tr('أرسل الرابط لشخص واحد تثق به.','Send the link privately to one trusted person.');}
-      catch(_){inviteStatus.textContent=tr('تعذر إنشاء الدعوة. تحقق من تفعيل المدير وحاول لاحقًا.','Could not create invitation. Check administrator activation and try later.');}finally{button.disabled=false;}
-    };
-    document.getElementById('inviteCopy').onclick=async()=>{try{await navigator.clipboard.writeText(inviteLink.value);inviteStatus.textContent=tr('تم النسخ.','Copied.');}catch{inviteLink.select();inviteStatus.textContent=tr('انسخ الرابط المحدد.','Copy the selected link.');}};
-    document.getElementById('inviteShare').onclick=async()=>{try{if(navigator.share)await navigator.share({title:'TV Pro',url:inviteLink.value});else await navigator.clipboard.writeText(inviteLink.value);}catch{}};
-
-    gatewayForm.addEventListener('submit',async e=>{
-      e.preventDefault();const button=document.getElementById('gatewaySubmit');button.disabled=true;
-      try{await gateway.activate(gatewayCode.value);gatewayCode.value='';showGateway();}
-      catch{gatewayStatus.textContent=tr('لم يتم التفعيل. تأكد من الرمز وأن الخادم مفعّل.','Activation failed. Check the code and server.');}
-      finally{button.disabled=false;}
-    });
-    document.getElementById('gatewayClear').onclick=()=>{gateway.clearAccess();gatewayCode.value='';inviteLink.value='';document.getElementById('inviteResult').hidden=true;showGateway();};
 
     const typeSel = document.getElementById('plType');
     const xtreamFields = document.getElementById('xtreamFields');
@@ -173,7 +139,7 @@
           'missing-fields':tr('أكمل الحقول المطلوبة.','Fill in the required fields.'),
           'empty':tr('لم يرجع المزود أي قنوات أو أفلام. تحقق من الاشتراك.','No titles returned. Check your subscription.'),
           'not-m3u':tr('هذا ليس رابط قائمة M3U صالحًا.','This is not a valid M3U playlist.'),
-          'gateway-access-required':tr('فعّل بوابة Altare أولاً باستخدام الدعوة أو الرمز.','Activate Altare first using an invite or access code.'),
+          'gateway-access-required':tr('تعذر الاتصال ببوابة التشغيل. أعد المحاولة.','Could not connect to the playback gateway. Retry.'),
           'gateway-unavailable':tr('بوابة Altare غير متاحة الآن.','Altare gateway is currently unavailable.'),
           'source-not-allowed':tr('عنوان المزود أو منفذه غير مسموح به في البوابة.','The provider address or port is not permitted by the gateway.'),
           'invalid-source':tr('عنوان الخادم غير صالح.','Invalid server address.'),

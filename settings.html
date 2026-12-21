@@ -38,27 +38,6 @@
     <p id="currentPlaylist" class="eyebrow"></p>
   </div>
 
-  <h2 id="gatewayHeading" style="font-size:1.0625rem;margin:1.5rem 0 .75rem">بوابة التشغيل — Altare</h2>
-  <form id="gatewayForm" class="settings-form">
-    <label id="gatewayLabel">رمز الوصول
-      <input type="password" id="gatewayCode" autocomplete="off" minlength="24" maxlength="256">
-    </label>
-    <button type="submit" class="btn-primary" id="gatewaySubmit">تفعيل البوابة</button>
-    <button type="button" class="btn-secondary" id="gatewayClear">إلغاء التفعيل</button>
-    <p id="gatewayStatus" class="eyebrow" role="status"></p>
-  </form>
-  <section id="invitePanel" class="settings-card" hidden>
-    <h3 id="inviteHeading">دعوة مشترك</h3>
-    <p id="inviteNote" class="eyebrow">رابط تفعيل خاص؛ صالح لمدة 24 ساعة.</p>
-    <button type="button" class="btn-primary" id="inviteCreate">إنشاء رابط تفعيل</button>
-    <div id="inviteResult" hidden>
-      <label for="inviteLink" id="inviteLinkLabel">رابط الدعوة</label>
-      <input type="text" id="inviteLink" readonly dir="ltr" autocomplete="off" style="width:100%;margin:8px 0">
-      <button type="button" class="filter-select" id="inviteCopy">نسخ الرابط</button>
-      <button type="button" class="filter-select" id="inviteShare">مشاركة الرابط</button>
-    </div>
-    <p id="inviteStatus" class="eyebrow" role="status"></p>
-  </section>
   <h2 id="playlistHeading" style="font-size:1.0625rem;margin:1.5rem 0 .75rem">Your playlists</h2>
   <div id="playlistList"></div>
 
@@ -121,7 +100,7 @@
 <script src="js/i18n.js?v=cinema2"></script>
 <script src="js/storage.js?v=invite16"></script>
 <script src="js/tmdb.js?v=artwork18"></script>
-<script src="js/gateway.js?v=invite16"></script>
+<script src="js/gateway.js?v=public20"></script>
 <script src="js/xtream.js?v=artwork18"></script>
 <script src="js/demo.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
@@ -129,9 +108,9 @@
 <script src="js/vendor/mpegts.min.js"></script>
 <script src="js/stream-engine.js?v=quality19"></script>
 <script src="js/catalog.js?v=artwork18"></script>
-<script src="js/app.js?v=quality19"></script>
+<script src="js/app.js?v=public20"></script>
 <script src="js/playlist-import.js?v=invite16"></script>
-<script src="js/settings.js?v=invite16"></script>
+<script src="js/settings.js?v=public20"></script>
 </body>
 </html>
 

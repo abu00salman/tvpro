@@ -18,6 +18,17 @@ const maxRequests = 80, maxTickets = 24000, ttl = 6*60*60*1000;
 const ports = new Set(['80','443','8000','8080','8443','25461',...(process.env.TVPRO_SOURCE_PORTS||'').split(',').filter(x=>/^\d{1,5}$/.test(x))]);
 const tickets = new Map(), reverse = new Map(), attempts = new Map();
 let active=0, conversions=0, cached, pending;
+const publicSessions=new Map(), publicTTL=12*60*60*1000;
+const publicLimits=new Map();
+function rateLimit(key,limit){
+  const now=Date.now();let entry=publicLimits.get(key);
+  if(!entry||entry.until<=now){entry={count:0,until:now+60000};publicLimits.set(key,entry);}
+  if(++entry.count>limit)throw fault(429,'rate_limited');
+}
+function publicSession(token){
+  const session=publicSessions.get(token);
+  return session&&session.expires>Date.now()?session:null;
+}
 const fault = (status,code) => Object.assign(new Error(code),{status,code});
 const hash = value => createHash('sha256').update(value).digest();
 const isAdmin = value => configured && typeof value==='string' && value.length<=256 && timingSafeEqual(hash(value),hash(access));
@@ -82,6 +93,8 @@ function sweep(){
   for(const [id,a] of attempts)if(a.until<=now)attempts.delete(id);
   for(const [id,exp] of redeemed)if(exp*1000<=now)redeemed.delete(id);
   for(const [id,exp] of issuedInvites)if(exp*1000<=now)issuedInvites.delete(id);
+  for(const [id,v] of publicSessions)if(v.expires<=now)publicSessions.delete(id);
+  for(const [id,v] of publicLimits)if(v.until<=now)publicLimits.delete(id);
 }
 setInterval(sweep,60000).unref();
 function issue(u,kind='auto',session=randomBytes(12).toString('hex'),expires=Date.now()+ttl){
@@ -136,17 +149,26 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(204,{'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600'});return res.end();
     }
     if(['GET','HEAD'].includes(req.method)&&['/','/health','/status'].includes(url.pathname)){
-      const info={status:'ok',service:'tvpro',version:'1.4',revision:'quality19',invites:configured,gatewayConfigured:configured,transcode:ffmpeg};
+      const info={status:'ok',service:'tvpro',version:'1.4',revision:'public20',publicAccess:true,invites:configured,gatewayConfigured:true,transcode:ffmpeg};
       if(url.pathname==='/status')info.media=await mediaHealth();
       return json(200,info);
     }
+    if(req.method==='POST'&&url.pathname==='/session'){
+      if(req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
+      rateLimit('new-sessions',60);sweep();
+      if(publicSessions.size>=1000)return json(429,{error:'session_limit'});
+      const token='public.'+randomBytes(24).toString('base64url');
+      publicSessions.set(token,{id:token,expires:Date.now()+publicTTL});
+      return json(200,{token,expiresIn:publicTTL/1000});
+    }
     if(req.method==='POST'&&['/ticket','/access','/invite','/redeem'].includes(url.pathname)){
       if(req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
-      if(!configured)return json(503,{error:'gateway_not_configured'});
+      if(!configured&&url.pathname!=='/ticket')return json(503,{error:'gateway_not_configured'});
       // Bound guesses globally; the secret must be a randomly generated high-entropy code.
       const key='global';let a=attempts.get(key);if(!a||a.until<Date.now()){a={count:0,until:Date.now()+60000};attempts.set(key,a);}
       const bearer=(req.headers.authorization||'').replace(/^Bearer /,'');
-      const permitted=url.pathname==='/redeem'?!!tokenInfo(bearer,'invite'):url.pathname==='/invite'?isAdmin(bearer):authorized(bearer);
+      const viewer=url.pathname==='/ticket'?publicSession(bearer):null;
+      const permitted=viewer|| (url.pathname==='/redeem'?!!tokenInfo(bearer,'invite'):url.pathname==='/invite'?isAdmin(bearer):authorized(bearer));
       if(!permitted){if(++a.count>40)return json(429,{error:'rate_limited'});return json(401,{error:'access_required'});}
       if(url.pathname==='/access')return json(200,{status:'ok',transcode:ffmpeg,admin:isAdmin(bearer)});
       if(url.pathname==='/invite'){
@@ -163,18 +185,22 @@ const server=http.createServer(async(req,res)=>{
         redeemed.set(info.id,info.exp);
         return json(200,{token:signToken('device',deviceTTL),expiresIn:deviceTTL});
       }
+      if(viewer){rateLimit('public-tickets',900);rateLimit('t:'+viewer.id,180);}
       let body;try{body=JSON.parse((await readBody(req,12288)).toString());}catch{return json(400,{error:'invalid_request'});}
       const u=sourceUrl(body.url);
       await pinned(u);
       const kind=body.kind==='hls'?'hls':body.kind==='transcode-live-hd'?'transcode-live-hd':body.kind==='transcode-live'?'transcode-live':body.kind==='transcode'?'transcode':body.kind==='catalog'?'catalog':'auto';
       if(kind.startsWith('transcode')&&!ffmpeg)return json(503,{error:'transcode_unavailable'});
-      return json(200,{path:ticketPath(issue(u,kind)),expiresIn:ttl/1000});
+      const expires=viewer?Math.min(Date.now()+ttl,viewer.expires):Date.now()+ttl;
+      return json(200,{path:ticketPath(issue(u,kind,viewer?.id,expires)),expiresIn:Math.floor((expires-Date.now())/1000)});
     }
     if(!['GET','HEAD'].includes(req.method))return json(405,{error:'method_not_allowed'});
     const match=url.pathname.match(/^\/stream\/([A-Za-z0-9_-]{32})$/);
     if(!match)return json(url.pathname==='/proxy'?401:404,{error:url.pathname==='/proxy'?'ticket_required':'not_found'});
     if(req.headers.origin&&req.headers.origin!==origin)return json(403,{error:'origin_not_allowed'});
     const t=tickets.get(match[1]);if(!t||t.expires<=Date.now())return json(404,{error:'ticket_expired'});
+    const isPublic=t.session.startsWith('public.');
+    if(isPublic){rateLimit('public-streams',1800);rateLimit('s:'+t.session,240);}
     release=take(t);
     const range=req.headers.range;
     if(range&&!/^bytes=(?:\d+-\d*|-\d+)$/.test(range))return json(416,{error:'invalid_range'});
@@ -182,6 +208,7 @@ const server=http.createServer(async(req,res)=>{
     if(r.statusCode<200||r.statusCode>=300){r.destroy();return json(r.statusCode>=400&&r.statusCode<=599?r.statusCode:502,{error:'upstream_http',status:r.statusCode});}
     const type=String(r.headers['content-type']||'application/octet-stream').toLowerCase();
     if(/text\/html|application\/(?:javascript|xhtml)|image\/svg/.test(type)){r.destroy();return json(415,{error:'not_media'});}
+    if(isPublic&&t.kind!=='catalog'&&!/^(?:video\/|audio\/|image\/(?!svg)|application\/(?:octet-stream|mp4|mpeg|[^;]*mpegurl)|binary\/octet-stream)/i.test(type)&&t.kind!=='hls'&&!/\.m3u8$/i.test(u.pathname)){r.destroy();return json(415,{error:'not_media'});}
     if(r.headers['content-encoding']&&r.headers['content-encoding']!=='identity'){r.destroy();return json(502,{error:'unsupported_encoding'});}
     if(t.kind.startsWith('transcode')){
       if(conversions>=1){r.destroy();return json(429,{error:'transcode_busy'});}
@@ -206,8 +233,20 @@ const server=http.createServer(async(req,res)=>{
       if(!/^(?:text\/|binary\/octet-stream|application\/(?:json|[^;]*mpegurl|octet-stream|force-download|x-download|x-m3u|x-ndjson|xml))/.test(type)){r.destroy();return json(415,{error:'not_catalog'});}
       const limit=64*1024*1024,len=Number(r.headers['content-length']);
       if(len>limit){r.destroy();return json(413,{error:'body_too_large'});}
-      let bytes=0;
-      const guard=new Transform({transform(chunk,_encoding,done){bytes+=chunk.length;done(bytes>limit?fault(413,'body_too_large'):null,chunk);}});
+      let bytes=0, prefix=Buffer.alloc(0), checked=!isPublic;
+      const isXtream=/\/player_api\.php$/i.test(u.pathname)&&u.searchParams.has('username')&&u.searchParams.has('password');
+      const valid=buffer=>{const start=buffer.toString('utf8').replace(/^\uFEFF/,'').trimStart();return /^#EXT(?:M3U|INF)\b/i.test(start)||(isXtream&&/^[{\[]/.test(start));};
+      const guard=new Transform({
+        transform(chunk,_encoding,done){
+          bytes+=chunk.length;if(bytes>limit)return done(fault(413,'body_too_large'));
+          if(checked)return done(null,chunk);
+          prefix=Buffer.concat([prefix,chunk]);
+          if(valid(prefix)){checked=true;const out=prefix;prefix=Buffer.alloc(0);return done(null,out);}
+          if(prefix.length>=4096)return done(fault(415,'not_catalog'));
+          done();
+        },
+        flush(done){if(checked)return done();if(valid(prefix))return done(null,prefix);done(fault(415,'not_catalog'));}
+      });
       res.writeHead(200,{'Content-Type':type,...(Number.isFinite(len)&&len>=0?{'Content-Length':len}:{})});
       await pipeline(r,guard,res);return;
     }
