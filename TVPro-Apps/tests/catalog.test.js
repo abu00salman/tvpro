@@ -12,3 +12,9 @@ test('Xtream encodes credentials',()=>{
   const u=new URL(xtream('https://example.org:8080','a&b','c+d'));
   assert.equal(u.searchParams.get('username'),'a&b');assert.equal(u.searchParams.get('password'),'c+d');
 });
+
+test('TV artwork accepts secure provider logos and rejects unsafe schemes',()=>{
+  const list=parse('#EXTM3U\n#EXTINF:-1 tvg-logo="https://example.org/logo.png",Channel\n/live/1.ts\n#EXTINF:-1 tvg-logo="javascript:alert(1)",Bad logo\n/live/2.ts','https://example.org/list');
+  assert.equal(list[0].logo,'https://example.org/logo.png');
+  assert.equal(list[1].logo,'');
+});

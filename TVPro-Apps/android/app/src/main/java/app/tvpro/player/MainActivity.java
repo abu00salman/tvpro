@@ -19,7 +19,11 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
     final int BG=0xff0b1320, CARD=0xff1b2b3d, ACC=0xff62dfdb;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
+    final Handler ui=new Handler(Looper.getMainLooper());
+    Runnable searchUpdate=()->{page=0;render();};
     final Catalog gateway=new Catalog();
+    final ExecutorService playbackWorker=Executors.newSingleThreadExecutor();
+    final Catalog playbackGateway=new Catalog();
     List<Catalog.Item> items=new ArrayList<>(),filtered=new ArrayList<>();
     Set<String> fav=new HashSet<>();
     String category="all",query=""; int page=0,request=0; boolean playing=false;
@@ -36,7 +40,7 @@ public class MainActivity extends Activity {
         for(int i=0;i<ids.length;i++){final String id=ids[i];Button b=button(names[i],()->{category=id;page=0;render();});nav.addView(b);}
         navScroll.addView(nav);root.addView(navScroll);
         search=new EditText(this);search.setSingleLine(true);search.setHint("ابحث في مكتبتك");search.setTextColor(Color.WHITE);search.setHintTextColor(0xff91a4b7);search.setText(query);root.addView(search);
-        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){query=s.toString();page=0;render();}public void afterTextChanged(Editable e){}});
+        search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int st,int before,int count){query=s.toString();ui.removeCallbacks(searchUpdate);ui.postDelayed(searchUpdate,180);}public void afterTextChanged(Editable e){}});
         status=label("",14);root.addView(status);ScrollView scroll=new ScrollView(this);listing=new LinearLayout(this);listing.setOrientation(1);scroll.addView(listing);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));render();
     }
     void restore(){String base=getPreferences(0).getString("base","");if(base.isEmpty())return;worker.execute(()->{try(FileInputStream in=openFileInput("playlist.m3u")){ByteArrayOutputStream buf=new ByteArrayOutputStream();byte[] tmp=new byte[8192];int n;while((n=in.read(tmp))>0)buf.write(tmp,0,n);List<Catalog.Item> result=Catalog.parse(buf.toString("UTF-8"),base);runOnUiThread(()->{items=result;if(!playing)render();});}catch(Exception ignored){}});}
@@ -50,15 +54,20 @@ public class MainActivity extends Activity {
         for(Catalog.Item i:items)if((category.equals("all")||category.equals(i.kind())||category.equals("fav")&&fav.contains(id(i)))&&(i.name()+" "+i.group()).toLowerCase(Locale.ROOT).contains(q))filtered.add(i);
         status.setText(items.isEmpty()?"أضف رابط M3U أو بيانات Xtream للبدء":filtered.size()+" عنوان");
         int end=Math.min(filtered.size(),(page+1)*60);
-        for(int j=page*60;j<end;j++){Catalog.Item i=filtered.get(j);LinearLayout row=new LinearLayout(this);Button play=button(i.name()+"  ·  "+i.group(),()->play(i));row.addView(play,new LinearLayout.LayoutParams(0,dp(62),1));Button heart=button(fav.contains(id(i))?"♥":"♡",()->{String k=id(i);if(!fav.add(k))fav.remove(k);getPreferences(0).edit().putStringSet("favorites",new HashSet<>(fav)).apply();render();});row.addView(heart,new LinearLayout.LayoutParams(dp(62),dp(62)));listing.addView(row);}
+        int cols=Math.max(2,Math.min(5,getResources().getConfiguration().screenWidthDp/190));
+        LinearLayout rowGroup=null;
+        for(int j=page*60;j<end;j++){Catalog.Item i=filtered.get(j);if((j-page*60)%cols==0){rowGroup=new LinearLayout(this);listing.addView(rowGroup);}
+            LinearLayout row=new LinearLayout(this);row.setOrientation(1);row.setPadding(dp(6),dp(6),dp(6),dp(6));
+            String icon=i.kind().equals("live")?"▣":i.kind().equals("movie")?"▶":"▤";
+            Button play=button(icon+"\n"+i.name()+"\n"+i.group(),()->play(i));play.setMaxLines(4);play.setTextSize(16);row.addView(play,new LinearLayout.LayoutParams(-1,dp(i.kind().equals("live")?108:154)));Button heart=button(fav.contains(id(i))?"♥":"♡",()->{String k=id(i);if(!fav.add(k))fav.remove(k);getPreferences(0).edit().putStringSet("favorites",new HashSet<>(fav)).apply();render();});row.addView(heart,new LinearLayout.LayoutParams(-1,dp(42)));rowGroup.addView(row,new LinearLayout.LayoutParams(0,-2,1));}
         LinearLayout paging=new LinearLayout(this);if(page>0)paging.addView(button("السابق",()->{page--;render();}));if(end<filtered.size())paging.addView(button("التالي",()->{page++;render();}));listing.addView(paging);
     }
-    void play(Catalog.Item item){release();playing=true;int generation=++request;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setBackgroundColor(Color.BLACK);setContentView(layout);LinearLayout bar=new LinearLayout(this);bar.addView(button("رجوع",this::home));bar.addView(label(item.name(),18),new LinearLayout.LayoutParams(0,-2,1));layout.addView(bar);PlayerView pv=new PlayerView(this);layout.addView(pv,new LinearLayout.LayoutParams(-1,0,1));TextView info=label("جارٍ التشغيل…",14);layout.addView(info);
+    void play(Catalog.Item item){ui.removeCallbacks(searchUpdate);release();playing=true;int generation=++request;getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);LinearLayout layout=new LinearLayout(this);layout.setOrientation(1);layout.setBackgroundColor(Color.BLACK);setContentView(layout);LinearLayout bar=new LinearLayout(this);bar.addView(button("رجوع",this::home));bar.addView(label(item.name(),18),new LinearLayout.LayoutParams(0,-2,1));layout.addView(bar);PlayerView pv=new PlayerView(this);layout.addView(pv,new LinearLayout.LayoutParams(-1,0,1));TextView info=label("جارٍ التشغيل…",14);layout.addView(info);
         player=new ExoPlayer.Builder(this).build();pv.setPlayer(player);pv.setUseController(true);pv.requestFocus(); 
         boolean direct=item.url().startsWith("https://");openStream(item,pv,info,generation,direct,false);
     }
     void openStream(Catalog.Item item,PlayerView pv,TextView info,int generation,boolean direct,boolean fallback){
-        worker.execute(()->{try{String kind=item.url().toLowerCase(Locale.ROOT).contains(".m3u8")?"hls":"auto";String url=direct?item.url():gateway.ticket(item.url(),kind);
+        playbackWorker.execute(()->{try{String kind=item.url().toLowerCase(Locale.ROOT).contains(".m3u8")?"hls":"auto";String url=direct?item.url():playbackGateway.ticket(item.url(),kind);
             runOnUiThread(()->{if(request!=generation||player==null)return;MediaItem.Builder media=new MediaItem.Builder().setUri(url);if(kind.equals("hls"))media.setMimeType(MimeTypes.APPLICATION_M3U8);
                 Player.Listener listener=new Player.Listener(){@Override public void onPlaybackStateChanged(int state){if(state==Player.STATE_READY)info.setText("تشغيل · "+player.getVideoSize().width+" × "+player.getVideoSize().height);}
                     @Override public void onPlayerError(PlaybackException error){if(request!=generation||player==null)return;player.removeListener(this);if(direct&&!fallback)openStream(item,pv,info,generation,false,true);else info.setText("تعذر تشغيل المصدر. جرّب مصدرًا آخر.");}};
@@ -68,5 +77,5 @@ public class MainActivity extends Activity {
     void release(){request++;if(player!=null){player.release();player=null;}getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
     @Override public void onBackPressed(){if(playing)home();else super.onBackPressed();}
     @Override protected void onStop(){super.onStop();if(player!=null)player.pause();}
-    @Override protected void onDestroy(){release();worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){release();worker.shutdownNow();playbackWorker.shutdownNow();ui.removeCallbacksAndMessages(null);super.onDestroy();}
 }

@@ -57,6 +57,7 @@ final class Catalog {
         throw new IOException("Session expired");
     }
     String download(String url)throws Exception{
+        if(url.startsWith("https://")){try{return read(connect(url,120000),LIMIT);}catch(Exception ignored){}}
         return read(connect(ticket(url,"catalog"),120000),LIMIT);
     }
     static String attr(String line,String key){

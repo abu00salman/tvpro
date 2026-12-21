@@ -7,11 +7,12 @@
       l=lines[i].trim();
       if(l.indexOf("#EXTINF:")===0){
         quoted=false;for(j=0;j<l.length;j++){if(l.charAt(j)==='"')quoted=!quoted;if(l.charAt(j)===','&&!quoted)break;}
-        m=l.match(/group-title="([^"]*)"/i);pending={name:l.slice(j+1)||"Untitled",group:m?m[1]:""};
+        m=l.match(/group-title="([^"]*)"/i);pending={name:l.slice(j+1)||"Untitled",group:m?m[1]:"",logo:(l.match(/tvg-logo="([^"]*)"/i)||[])[1]||""};
       }else if(pending&&l&&l.charAt(0)!=="#"){
         try{u=new URL(l,base);if(/^https?:$/.test(u.protocol)&&!u.username&&!u.password){
           p=u.pathname.toLowerCase();kind=p.indexOf("/series/")>=0||/S\d{1,2}E\d{1,3}/i.test(pending.name)?"series":p.indexOf("/movie/")>=0||/\.(mp4|mkv|avi|mov|m4v)$/.test(p)?"movie":"live";
-          result.push({name:pending.name,group:pending.group,url:u.href,kind:kind});
+          var logo="";try{var art=new URL(pending.logo,base);if(pending.logo&&art.protocol==="https:"&&!art.username&&!art.password)logo=art.href;}catch(ignore){}
+          result.push({name:pending.name,group:pending.group,url:u.href,kind:kind,logo:logo});
         }}catch(e){}pending=null;
       }
     }

@@ -8,6 +8,7 @@ struct Stream: Codable, Identifiable, Hashable {
     var group: String
     var url: URL
     var kind: String
+    var logo: URL? = nil
     var id: String { SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined() }
 }
 enum ImportError: Error { case invalid, tooLarge, server(Int) }
@@ -25,7 +26,7 @@ enum Catalog {
     static func parse(_ raw: String, base: URL) throws -> [Stream] {
         guard raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{FEFF}", with: "").hasPrefix("#EXTM3U"),
               !raw.contains("#EXT-X-TARGETDURATION") else { throw ImportError.invalid }
-        var result: [Stream] = [], pending: (String,String)?
+        var result: [Stream] = [], pending: (String,String,URL?)?
         for row in raw.components(separatedBy: .newlines) {
             let line = row.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.hasPrefix("#EXTINF:") {
@@ -36,14 +37,18 @@ enum Catalog {
                 if let r = line.range(of: #"group-title="[^"]*""#, options: .regularExpression) {
                     group = String(line[r].dropFirst(13).dropLast())
                 }
-                pending = (name,group)
+                var logo: URL?
+                if let r = line.range(of: #"tvg-logo="[^"]*""#, options: .regularExpression),
+                   let u = URL(string: String(line[r].dropFirst(10).dropLast()), relativeTo: base)?.absoluteURL,
+                   u.scheme == "https", u.user == nil { logo = u }
+                pending = (name,group,logo)
             } else if !line.hasPrefix("#"), !line.isEmpty, let pair = pending {
                 pending = nil
                 guard let u = URL(string: line, relativeTo: base)?.absoluteURL, ["http","https"].contains(u.scheme ?? ""), u.host != nil, u.user == nil else { continue }
                 let p = u.path.lowercased()
                 let kind = p.contains("/series/") || pair.0.range(of: #"(?i)S\d{1,2}E\d{1,3}"#, options: .regularExpression) != nil ? "series" :
                     p.contains("/movie/") || ["mp4","mkv","avi","mov","m4v"].contains(u.pathExtension.lowercased()) ? "movie" : "live"
-                result.append(.init(name: pair.0, group: pair.1, url: u, kind: kind))
+                result.append(.init(name: pair.0, group: pair.1, url: u, kind: kind, logo: pair.2))
             }
         }
         guard !result.isEmpty else { throw ImportError.invalid }; return result
@@ -147,10 +152,20 @@ struct Home: View {
             let visible=filtered
             Text("\(visible.count) عنوان").font(.caption).foregroundStyle(.secondary)
             ScrollView {
-                LazyVStack(spacing:8) {
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:240),spacing:24)],spacing:24) {
                     ForEach(Array(visible.prefix(limit).enumerated()),id:\.offset){_,item in
-                        HStack{
-                            Button{selected=item}label:{HStack{Image(systemName:"play.circle.fill").font(.title2);VStack(alignment:.leading){Text(item.name).lineLimit(1);Text(item.group).font(.caption).foregroundStyle(.secondary).lineLimit(1)};Spacer()}.frame(maxWidth:.infinity,alignment:.leading)}
+                        VStack(alignment:.leading,spacing:8){
+                            Button{selected=item}label:{
+                                VStack(alignment:.leading,spacing:10){
+                                    ZStack {
+                                        RoundedRectangle(cornerRadius:12).fill(Color(red:0.12,green:0.23,blue:0.30))
+                                        Image(systemName:item.kind=="live" ? "tv" : "play.rectangle.fill").font(.largeTitle).foregroundStyle(.mint)
+                                        if let url=item.logo { AsyncImage(url:url) { image in image.resizable().scaledToFit() } placeholder: { Color.clear } }
+                                    }.frame(height:item.kind=="live" ? 128 : 200).clipped()
+                                    Text(item.name).font(.headline).lineLimit(2)
+                                    Text(item.group).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }.frame(maxWidth:.infinity,alignment:.leading)
+                            }
                             Button{library.toggle(item)}label:{Image(systemName:library.favorites.contains(item.id) ? "heart.fill":"heart").foregroundStyle(.pink)}
                         }.padding(8).background(Color.gray.opacity(0.13),in:RoundedRectangle(cornerRadius:12))
                     }

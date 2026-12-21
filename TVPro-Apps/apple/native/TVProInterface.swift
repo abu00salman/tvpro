@@ -49,28 +49,29 @@ struct TVProRootView: View {
     @AppStorage("tmdbKey") private var tmdbKey = ""
     private var palette: ProPalette { ProPalette(dark: scheme == .dark) }
     private var ar: Bool { AppLanguage.selected.isArabic }
-    private var catalogue: [Item] {
-        switch section {
+    private func catalogue(for page: ProSection) -> [Item] {
+        switch page {
         case .live: return store.live
         case .movies: return store.movies
         case .series: return store.series
         default: return []
         }
     }
-    private var groups: [String] {
-        var seen = Set<String>()
-        return catalogue.compactMap { seen.insert($0.group).inserted ? $0.group : nil }
-    }
-    private var filtered: [Item] {
-        let input = (group == nil && !favoriteOnly) ? catalogue : catalogue.filter {
-            (group == nil || $0.group == group) && (!favoriteOnly || store.favorites.contains($0.id))
+    private func groups(for page: ProSection) -> [String] {
+        switch page {
+        case .live: return store.liveGroups
+        case .movies: return store.movieGroups
+        case .series: return store.seriesGroups
+        default: return []
         }
-        return alphabetical ? input.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : input
     }
-    private var heroes: [Item] {
-        let list = Array(store.movies.lazy.filter { $0.logo != nil && $0.url != nil }.prefix(5))
-        return list.isEmpty ? Array(store.live.prefix(5)) : list
+    private var heroes: [Item] { store.featuredItems }
+    @State private var displayed: [Item] = []
+    @State private var filterReady = false
+    private var filterKey: String {
+        "\(section.rawValue)|\(group ?? "")|\(favoriteOnly)|\(alphabetical)|\(store.catalogRevision)|\(store.favoriteRevision)"
     }
+    private var needsFilter: Bool { group != nil || favoriteOnly || alphabetical }
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -85,32 +86,47 @@ struct TVProRootView: View {
                     .scrollContentBackground(.hidden)
                     .background(palette.background)
             } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if showSearch { searchContent }
-                    else {
-                        switch section {
-                        case .home: homeContent
-                        case .live, .movies, .series: libraryContent
-                        case .more: settingsContent
-                        }
+                TabView(selection: Binding(get: { section }, set: { select($0) })) {
+                    ForEach(ProSection.allCases, id: \.self) { page in
+                        tabPage(page)
+                            .tabItem { Label(page.title, systemImage: page.icon) }
+                            .tag(page)
                     }
                 }
-                .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 24)
-                .frame(maxWidth: 1100)
-                .frame(maxWidth: .infinity)
-            }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 4) { navigation }
         .background(palette.background.ignoresSafeArea())
         .tint(palette.accent)
         .environment(\.locale, (AppLanguage(rawValue: language) ?? .system).locale)
         .environment(\.layoutDirection, (AppLanguage(rawValue: language) ?? .system).isArabic ? .rightToLeft : .leftToRight)
+        .sheet(isPresented: $showSearch) {
+            NavigationStack {
+                ScrollView { searchContent.padding(16) }
+                    .background(palette.background)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(t("Close")) { showSearch = false } } }
+            }
+        }
         .sheet(isPresented: $showAdd) { AddSourceView().environmentObject(store) }
         .fullScreenCover(item: $store.nowPlaying) { PlayerScreen(req: $0) }
         .task { await store.bootstrap() }
-        .task(id: "\(query)|\(store.items.count)") {
+        .task(id: filterKey) {
+            filterReady = false
+            guard needsFilter else { displayed = []; return }
+            let input = catalogue(for: section)
+            let chosen = group
+            let onlyFavorites = favoriteOnly
+            let favorites = store.favorites
+            let sort = alphabetical
+            let output = await Task.detached(priority: .userInitiated) {
+                var result = input.filter { (chosen == nil || $0.group == chosen) && (!onlyFavorites || favorites.contains($0.id)) }
+                if sort { result.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+                return result
+            }.value
+            guard !Task.isCancelled else { return }
+            displayed = output
+            filterReady = true
+        }
+        .task(id: "\(query)|\(store.catalogRevision)") {
             let q = query.trimmed
             guard q.count >= 2 else { results = []; return }
             try? await Task.sleep(nanoseconds: 220_000_000)
@@ -125,10 +141,17 @@ struct TVProRootView: View {
         }
     }
     private func select(_ page: ProSection) {
-        selectedSeries = nil; section = page; showSearch = false; query = ""; group = nil; favoriteOnly = false; visible = 90; alphabetical = false
+        guard page != section || showSearch || selectedSeries != nil else { return }
+        selectedSeries = nil; section = page; showSearch = false; query = ""; group = nil; favoriteOnly = false; visible = 90; alphabetical = false; filterReady = false
     }
     private func play(_ item: Item) {
-        if item.seriesId != nil { selectedSeries = item }
+        if showSearch {
+            showSearch = false
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                if item.seriesId != nil { selectedSeries = item } else { store.play(item) }
+            }
+        } else if item.seriesId != nil { selectedSeries = item }
         else { store.play(item) }
     }
     private var brand: some View {
@@ -172,20 +195,19 @@ struct TVProRootView: View {
             Image(systemName: icon).font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 40).tvProGlassCircle()
         }.buttonStyle(.plain).accessibilityLabel(label)
     }
-    private var navigation: some View {
-        HStack(spacing: 3) {
-            ForEach(ProSection.allCases, id: \.self) { page in
-                Button { select(page) } label: {
-                    VStack(spacing: 5) {
-                        Image(systemName: page.icon).font(.system(size: 20, weight: .medium))
-                        Text(page.title).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 10)
-                    .foregroundStyle(section == page && !showSearch ? palette.accent : Color.secondary)
-                    .background(section == page && !showSearch ? palette.accent.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 20))
-                }.buttonStyle(.plain)
+    private func tabPage(_ page: ProSection) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                switch page {
+                case .home: homeContent
+                case .live, .movies, .series: libraryContent(page)
+                case .more: settingsContent
+                }
             }
-        }.padding(5).tvProGlassPanel(28).padding(.horizontal, 12).padding(.bottom, 4)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 24)
+            .frame(maxWidth: 1100).frame(maxWidth: .infinity)
+        }
+        .background(palette.background)
     }
     private var importStatus: some View {
         HStack(spacing: 9) {
@@ -219,7 +241,7 @@ struct TVProRootView: View {
     private func hero(_ item: Item) -> some View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
-                ArtThumb(item: item).frame(width: 115, height: 170).clipShape(RoundedRectangle(cornerRadius: 12))
+                ArtThumb(item: item, fit: item.kind == .live).frame(width: 115, height: 170).clipShape(RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 10) {
                     Text(item.kind == .live ? ProSection.live.title : t("Movies")).font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
                     Text(item.displayTitle).font(.title3.bold()).lineLimit(3)
@@ -278,28 +300,32 @@ struct TVProRootView: View {
             }.buttonStyle(.plain)
         }
     }
-    private var libraryContent: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            title(section.title)
+    private func libraryContent(_ page: ProSection) -> some View {
+        let catalogue = catalogue(for: page)
+        let applying = page == section && needsFilter
+        let filtered = applying ? (filterReady ? displayed : []) : catalogue
+        return VStack(alignment: .leading, spacing: 15) {
+            title(page.title)
             HStack(spacing: 10) {
                 Menu {
-                    Button(t("All")) { group = nil; visible = 90 }
-                    ForEach(groups, id: \.self) { g in Button(g) { group = g; visible = 90 } }
+                    Button(t("All")) { filterReady = false; group = nil; visible = 90 }
+                    ForEach(groups(for: page), id: \.self) { g in Button(g) { filterReady = false; group = g; visible = 90 } }
                 } label: { filterLabel(group ?? (ar ? "التصنيف: الكل" : "All categories"), icon: "chevron.up.chevron.down") }
-                Button { favoriteOnly.toggle(); visible = 90 } label: {
+                Button { filterReady = false; favoriteOnly.toggle(); visible = 90 } label: {
                     filterLabel(t("Favorites"), icon: favoriteOnly ? "heart.fill" : "heart").foregroundStyle(favoriteOnly ? palette.accent : Color.primary)
                 }.buttonStyle(.plain)
             }
             HStack {
                 Text(ar ? "\(filtered.count) عنوان" : "\(filtered.count) titles").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button { alphabetical.toggle(); visible = 90 } label: { Label(alphabetical ? (ar ? "أبجدي" : "A–Z") : (ar ? "ترتيب المصدر" : "Source order"), systemImage: "arrow.up.arrow.down").font(.caption).foregroundStyle(palette.accent) }.buttonStyle(.plain)
+                Button { filterReady = false; alphabetical.toggle(); visible = 90 } label: { Label(alphabetical ? (ar ? "أبجدي" : "A–Z") : (ar ? "ترتيب المصدر" : "Source order"), systemImage: "arrow.up.arrow.down").font(.caption).foregroundStyle(palette.accent) }.buttonStyle(.plain)
             }
-            if filtered.isEmpty {
+            if applying && !filterReady { ProgressView().frame(maxWidth: .infinity).padding(30) }
+            else if filtered.isEmpty {
                 if !catalogue.isEmpty { Text(ar ? "لا توجد نتائج لهذا التصنيف" : "No matching titles").foregroundStyle(.secondary).padding(24).frame(maxWidth: .infinity) }
                 else { emptyPanel }
             }
-            else { grid(filtered) }
+            else { grid(filtered, limit: page == section ? visible : 90) }
         }
     }
     private func filterLabel(_ label: String, icon: String) -> some View {
@@ -308,12 +334,12 @@ struct TVProRootView: View {
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.border))
     }
-    private func grid(_ items: [Item]) -> some View {
+    private func grid(_ items: [Item], limit: Int? = nil) -> some View {
         VStack {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 180), spacing: 12, alignment: .top)], alignment: .leading, spacing: 18) {
-                ForEach(items.prefix(visible)) { item in card(item) }
+                ForEach(items.prefix(limit ?? visible)) { item in card(item) }
             }
-            if items.count > visible {
+            if items.count > (limit ?? visible) {
                 Button { visible += 90 } label: { Text(ar ? "عرض المزيد" : "Load more").font(.subheadline.bold()).padding(14).frame(maxWidth: .infinity) }
                     .buttonStyle(.plain).background(palette.surface, in: RoundedRectangle(cornerRadius: 13))
 

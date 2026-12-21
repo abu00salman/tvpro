@@ -153,3 +153,33 @@ jobs:
           name: TVPro-LG
           path: TVPro-Apps/dist/TVPro-LG.ipk
           if-no-files-found: error
+
+  release:
+    needs: [android, native_ios, apple, televisions]
+    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/apps/multiplatform' && (needs.android.result == 'success' || needs.native_ios.result == 'success' || needs.apple.result == 'success' || needs.televisions.result == 'success') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish successful preview packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd packages
+          shopt -s nullglob
+          packages=(*.ipa *.apk *.wgt *.ipk)
+          test "${#packages[@]}" -gt 0
+          sha256sum "${packages[@]}" > SHA256SUMS.txt
+          TAG="apps-preview-${GITHUB_RUN_ID}"
+          NOTES="Developer preview from ${GITHUB_SHA}. Built packages only; device testing not completed. iOS/tvOS IPA and Samsung WGT are unsigned; Android APK is debug-signed. LG requires Developer Mode. Missing packages indicate unavailable or failed builds."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${packages[@]}" SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" "${packages[@]}" SHA256SUMS.txt --target "$GITHUB_SHA" --prerelease --title "TV Pro 0.5 preview · build ${GITHUB_RUN_NUMBER}" --notes "$NOTES"
+          fi

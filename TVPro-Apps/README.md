@@ -40,3 +40,6 @@ The default mobile UI now uses the actual TV Pro website in a persistent, same-o
 The iOS artifact is now built from the native RaM TV implementation, pinned and
 adapted in `apple/native/prepare.py`. The older 0.2 website wrapper is no longer
 the iOS build target in CI. See `apple/native/README.md` for details.
+
+## 0.5 multiplatform preview
+Native iOS tab bar, catalogue snapshots and artwork cache; separated playback controls and startup fallback. Android uses a responsive remote-focus grid, debounced search and separate playback executor. Apple TV includes visual cards and provider artwork. Samsung/LG use visual library tiles, category filters, debounced search, remote playback controls and platform playback engines. Successful artifacts are automatically published as prereleases; packages remain developer previews and still require real-device tests. The Android APK serves both phones and Android TV.
