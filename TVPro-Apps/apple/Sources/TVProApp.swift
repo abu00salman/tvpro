@@ -157,7 +157,9 @@ struct Home: View {
 struct ImportView:View {
     @Environment(\.dismiss) var dismiss
     @ObservedObject var library:Library
-    @State var url="",user="",pass=""
+    @State var url=""
+    @State var user=""
+    @State var pass=""
     var body:some View {
         VStack(alignment:.leading,spacing:18){
             Text("إضافة اشتراك").font(.title.bold())
