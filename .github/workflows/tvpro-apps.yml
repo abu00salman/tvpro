@@ -1,0 +1,113 @@
+name: TV Pro Apps - Preview builds
+on:
+  push:
+    branches: ['apps/multiplatform']
+    paths: ['TVPro-Apps/**', '.github/workflows/tvpro-apps.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tvpro-apps-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build universal debug APK
+        working-directory: TVPro-Apps/android
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          gradle --no-daemon :app:assembleDebug
+          mkdir -p ../dist
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist/TVPro-Android-preview.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose ../dist/TVPro-Android-preview.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVPro-Android-preview
+          path: TVPro-Apps/dist/TVPro-Android-preview.apk
+          if-no-files-found: error
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: TVPro
+            sdk: iphoneos
+            name: TVPro-iOS-iPadOS-Unsigned
+            product: TVPro
+          - scheme: TVProTV
+            sdk: appletvos
+            name: TVPro-AppleTV-Unsigned
+            product: TVProTV
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        working-directory: TVPro-Apps/apple
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build and package unsigned IPA
+        working-directory: TVPro-Apps/apple
+        env:
+          SCHEME: ${{ matrix.scheme }}
+          SDK: ${{ matrix.sdk }}
+          PRODUCT: ${{ matrix.product }}
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          xcodebuild -project TVPro.xcodeproj -scheme "$SCHEME" -sdk "$SDK" -configuration Release -derivedDataPath "$PWD/out" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP="$PWD/out/Build/Products/Release-$SDK/$PRODUCT.app"
+          test -d "$APP"
+          mkdir -p Payload ../dist
+          cp -R "$APP" Payload/
+          zip -qry "../dist/$NAME.ipa" Payload
+          unzip -t "../dist/$NAME.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: TVPro-Apps/dist/${{ matrix.name }}.ipa
+          if-no-files-found: error
+  televisions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test & assemble TV packages
+        working-directory: TVPro-Apps
+        run: |
+          node --test tests/catalog.test.js
+          node --check tv/app.js
+          python3 scripts/package-tv.py
+          unzip -t dist/TVPro-Samsung-unsigned.wgt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVPro-Samsung-unsigned
+          path: TVPro-Apps/dist/TVPro-Samsung-unsigned.wgt
+          if-no-files-found: error
+      - name: Build LG webOS IPK using vendor CLI
+        working-directory: TVPro-Apps
+        run: |
+          npm install -g @webos-tools/cli
+          ares-config --profile tv
+          ares-package build/lg -o dist
+          mv dist/*.ipk dist/TVPro-LG.ipk
+          ar t dist/TVPro-LG.ipk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVPro-LG
+          path: TVPro-Apps/dist/TVPro-LG.ipk
+          if-no-files-found: error

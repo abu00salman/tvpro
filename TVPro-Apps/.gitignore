@@ -1,0 +1,10 @@
+build/
+dist/
+.gradle/
+android/app/build/
+apple/out/
+apple/TVPro.xcodeproj/
+apple/Payload/
+*.jks
+*.p12
+*.mobileprovision
