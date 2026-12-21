@@ -1,4 +1,5 @@
 """Adapt the pinned, native RaM TV iOS target without changing its upstream repo."""
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -14,8 +15,9 @@ def edit(p, old, new, count=1):
 
 # Keep the proven native player and application lifecycle; rebrand only the product.
 project = root / "project.yml"
-edit(project, 'MARKETING_VERSION: "1.2"', 'MARKETING_VERSION: "0.5.0"')
-edit(project, 'CURRENT_PROJECT_VERSION: "3"', 'CURRENT_PROJECT_VERSION: "6"')
+build_num = os.environ.get("GITHUB_RUN_NUMBER", "10")
+edit(project, 'MARKETING_VERSION: "1.2"', 'MARKETING_VERSION: "0.6.0"')
+edit(project, 'CURRENT_PROJECT_VERSION: "3"', f'CURRENT_PROJECT_VERSION: "{build_num}"')
 edit(project, 'PRODUCT_BUNDLE_IDENTIFIER: com.ramzi.ramtv\n', 'PRODUCT_BUNDLE_IDENTIFIER: app.tvpro.player\n')
 edit(project, 'CFBundleDisplayName: RaM tv', 'CFBundleDisplayName: TV Pro')
 for f in src.rglob("*.swift"):
@@ -88,6 +90,17 @@ extension View {
             self.glassEffect(.regular.interactive(), in: .circle)
         } else {
             self.background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75))
+        }
+    }
+
+    @ViewBuilder
+    func tvProGlassCapsule() -> some View {
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            self.background(.ultraThinMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75))
         }
     }
 
@@ -97,6 +110,7 @@ extension View {
             self.glassEffect(.regular, in: .rect(cornerRadius: radius))
         } else {
             self.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.16), lineWidth: 0.75))
         }
     }
 }
@@ -106,20 +120,6 @@ player = src / "Player.swift"
 s = player.read_text().replace('.background(.ultraThinMaterial, in: Circle())', '.tvProGlassCircle()')
 for radius in [14, 18, 22]:
     s = s.replace(f'.background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: {radius}, style: .continuous))', f'.tvProGlassPanel({radius})')
-# A native favorite control in both playback engines.
-anchor = '            Text(req.title)\n'
-assert anchor in s
-s = s.replace(anchor, '''            if let item = req.item {
-                barButton(store.isFavorite(item) ? "heart.fill" : "heart") { store.toggleFavorite(item) }
-                    .foregroundStyle(store.isFavorite(item) ? Color.ram : Color.white)
-                    .accessibilityLabel(t("Favorites"))
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(req.title).font(.headline).lineLimit(1)
-                Text(req.isLive ? (AppLanguage.selected.isArabic ? "بث مباشر" : "Live") : (AppLanguage.selected.isArabic ? "فيديو حسب الطلب" : "On demand"))
-                    .font(.caption).foregroundStyle(.white.opacity(0.65))
-            }
-''', 1)
 player.write_text(s)
 screens = src / "Screens.swift"
 edit(screens, '@AppStorage("liveLayout") private var liveLayout = "list"', '@AppStorage("liveLayout") private var liveLayout = "grid"', 2)
@@ -146,8 +146,9 @@ shutil.copytree(assets, dest)
 from patch_import import apply
 apply(src)
 shutil.copyfile(Path(__file__).with_name("TVProInterface.swift"), src / "TVProInterface.swift")
+shutil.copyfile(Path(__file__).with_name("TVProPlayer.swift"), src / "TVProPlayer.swift")
+shutil.copyfile(Path(__file__).with_name("TVProCachedImage.swift"), src / "TVProCachedImage.swift")
 edit(src / "RaMtvApp.swift", "RootView()", "TVProRootView()")
 from patch_smooth import apply as smooth
 smooth(src)
-shutil.copyfile(Path(__file__).with_name("TVProCachedImage.swift"), src / "TVProCachedImage.swift")
-print("TV Pro native 0.5 target prepared:", src)
+print("TV Pro native 0.6 target prepared:", src)
