@@ -1,9 +1,12 @@
-# TV Pro native iOS / iPadOS
-0.3 replaces the website wrapper with a pinned native SwiftUI/AVKit/MobileVLCKit
-implementation derived from the owner's RaM TV source. GitHub Actions checks out
-the pinned public commit, applies the deterministic preparation script, compiles
-and packages an unsigned IPA. No TV Pro website, Altare, tunnel, or Mac mini is
-needed at runtime. Users bring authorized M3U or Xtream sources. iOS 26 uses
-native Liquid Glass; iOS 16–25 uses system material. Previous WKWebView
-subscriptions are not automatically migrated. Hardware/format/provider limits
-still apply; device playback tests are required.
+# TV Pro native iOS / iPadOS 0.4
+Independent SwiftUI interface following TV Pro website branding, separate live,
+movies and series tabs, featured carousel, artwork and favorites. Uses the
+owner's pinned RaM TV AVKit/MobileVLCKit playback implementation, not a webview.
+GitHub Actions builds an unsigned IPA. No TV Pro website or gateway needed.
+
+M3U get.php links with Xtream credentials try the provider's structured API
+first. Each section is fetched concurrently and appears as it completes.
+Ordinary M3U remains supported by downloading and parsing the playlist.
+Existing cached sections survive partial failures. No change to the original
+RaM TV repository. Native Liquid Glass on iOS 26+, material fallback otherwise.
+Device and provider performance still require real-world verification.

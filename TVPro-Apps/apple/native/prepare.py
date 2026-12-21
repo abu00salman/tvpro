@@ -14,8 +14,8 @@ def edit(p, old, new, count=1):
 
 # Keep the proven native player and application lifecycle; rebrand only the product.
 project = root / "project.yml"
-edit(project, 'MARKETING_VERSION: "1.2"', 'MARKETING_VERSION: "0.3.0"')
-edit(project, 'CURRENT_PROJECT_VERSION: "3"', 'CURRENT_PROJECT_VERSION: "4"')
+edit(project, 'MARKETING_VERSION: "1.2"', 'MARKETING_VERSION: "0.4.0"')
+edit(project, 'CURRENT_PROJECT_VERSION: "3"', 'CURRENT_PROJECT_VERSION: "5"')
 edit(project, 'PRODUCT_BUNDLE_IDENTIFIER: com.ramzi.ramtv\n', 'PRODUCT_BUNDLE_IDENTIFIER: app.tvpro.player\n')
 edit(project, 'CFBundleDisplayName: RaM tv', 'CFBundleDisplayName: TV Pro')
 for f in src.rglob("*.swift"):
@@ -114,7 +114,11 @@ s = s.replace(anchor, '''            if let item = req.item {
                     .foregroundStyle(store.isFavorite(item) ? Color.ram : Color.white)
                     .accessibilityLabel(t("Favorites"))
             }
-            Text(req.title)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(req.title).font(.headline).lineLimit(1)
+                Text(req.isLive ? (AppLanguage.selected.isArabic ? "بث مباشر" : "Live") : (AppLanguage.selected.isArabic ? "فيديو حسب الطلب" : "On demand"))
+                    .font(.caption).foregroundStyle(.white.opacity(0.65))
+            }
 ''', 1)
 player.write_text(s)
 screens = src / "Screens.swift"
@@ -139,4 +143,8 @@ dest = src / "Assets.xcassets" / "AppIcon.appiconset"
 if dest.exists():
     shutil.rmtree(dest)
 shutil.copytree(assets, dest)
-print("TV Pro native 0.3 target prepared:", src)
+from patch_import import apply
+apply(src)
+shutil.copyfile(Path(__file__).with_name("TVProInterface.swift"), src / "TVProInterface.swift")
+edit(src / "RaMtvApp.swift", "RootView()", "TVProRootView()")
+print("TV Pro native 0.4 target prepared:", src)
