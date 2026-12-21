@@ -1,0 +1,78 @@
+name: TV Pro Samsung - Development signing
+on:
+  push:
+    branches: ['apps/multiplatform']
+    paths: ['.github/workflows/tvpro-samsung-sign.yml', 'TVPro-Apps/tv/**', 'TVPro-Apps/scripts/package-tv.py', 'TVPro-Apps/scripts/sign-samsung.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  samsung-dev:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tizen Studio CLI
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnome-keyring dbus-x11
+          curl -fsSL --retry 3 -o web-cli.bin https://download.tizen.org/sdk/Installer/tizen-studio_5.5/web-cli_Tizen_Studio_5.5_ubuntu-64.bin
+          chmod +x web-cli.bin
+          printf "y\n" | ./web-cli.bin --accept-license "$HOME/tizen-studio"
+          echo "$HOME/tizen-studio/tools/ide/bin" >> "$GITHUB_PATH"
+      - name: Package and sign with development certificate profile
+        working-directory: TVPro-Apps
+        env:
+          AUTHOR_B64: ${{ secrets.TIZEN_AUTHOR_P12_BASE64 }}
+          AUTHOR_PASS: ${{ secrets.TIZEN_AUTHOR_P12_PASSWORD }}
+          DISTRIBUTOR_B64: ${{ secrets.TIZEN_DISTRIBUTOR_P12_BASE64 }}
+          DISTRIBUTOR_PASS: ${{ secrets.TIZEN_DISTRIBUTOR_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          CERT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$CERT_DIR"' EXIT
+          export AUTHOR_P12="$CERT_DIR/author.p12"
+          if [ -n "$AUTHOR_B64" ]; then
+            printf '%s' "$AUTHOR_B64" | base64 -d > "$AUTHOR_P12"
+          else
+            echo 'Using ephemeral local development author certificate; stock Samsung compatibility is not established.'
+            export AUTHOR_PASS="$(openssl rand -hex 16)"
+            echo "::add-mask::$AUTHOR_PASS"
+            openssl req -newkey rsa:2048 -nodes -x509 -days 365 -subj '/CN=TV Pro Development' -keyout "$CERT_DIR/author.key" -out "$CERT_DIR/author.crt"
+            openssl pkcs12 -export -legacy -in "$CERT_DIR/author.crt" -inkey "$CERT_DIR/author.key" -out "$AUTHOR_P12" -passout env:AUTHOR_PASS
+          fi
+          export AUTHOR_PASS
+          if [ -n "$DISTRIBUTOR_B64" ]; then
+            DISTRIBUTOR_P12="$CERT_DIR/distributor.p12"
+            printf '%s' "$DISTRIBUTOR_B64" | base64 -d > "$DISTRIBUTOR_P12"
+          else
+            echo 'Using SDK development distributor; TV-specific Samsung certificate may still be required.'
+            D="$HOME/tizen-studio/tools/certificate-generator/certificates/distributor"
+            DISTRIBUTOR_P12="$D/tizen-distributor-signer-new.p12"
+            if [ ! -f "$DISTRIBUTOR_P12" ]; then
+              DISTRIBUTOR_P12="$D/tizen-distributor-signer.p12"
+            fi
+            DISTRIBUTOR_PASS=tizenpkcs12passfordsigner
+          fi
+          export DISTRIBUTOR_P12 DISTRIBUTOR_PASS
+          test -f "$DISTRIBUTOR_P12"
+          unset AUTHOR_B64 DISTRIBUTOR_B64
+          python3 scripts/package-tv.py
+          dbus-run-session -- bash -euo pipefail -c '
+            eval "$(printf "\n" | gnome-keyring-daemon --unlock --daemonize --components=secrets,pkcs11)"
+            tizen security-profiles add -n tvpro -a "$AUTHOR_P12" -p "$AUTHOR_PASS" -d "$DISTRIBUTOR_P12" -dp "$DISTRIBUTOR_PASS"
+            tizen build-web -- build/samsung
+            tizen package -t wgt -s tvpro -- build/samsung/.buildResult
+          '
+          find build/samsung/.buildResult -maxdepth 1 -name '*.wgt' -exec cp {} dist/TVPro-Samsung-dev-signed.wgt \;
+          test -s dist/TVPro-Samsung-dev-signed.wgt
+          unzip -t dist/TVPro-Samsung-dev-signed.wgt
+          unzip -Z1 dist/TVPro-Samsung-dev-signed.wgt | grep '^author-signature.xml$'
+          unzip -Z1 dist/TVPro-Samsung-dev-signed.wgt | grep '^signature1.xml$'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVPro-Samsung-dev-signed
+          path: TVPro-Apps/dist/TVPro-Samsung-dev-signed.wgt
+          if-no-files-found: error
