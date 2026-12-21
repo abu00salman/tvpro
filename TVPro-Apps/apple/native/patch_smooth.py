@@ -48,13 +48,18 @@ def apply(src):
                 case .movie:
                     movies.append(item)
                     if mg.insert(item.group).inserted { movieGroups.append(item.group) }
-                    if featured.count < 7 && item.logo != nil && item.url != nil { featured.append(item) }
+                    if featured.count < 10 && item.logo != nil && item.url != nil { featured.append(item) }
                 case .series:
                     series.append(item)
                     if sg.insert(item.group).inserted { seriesGroups.append(item.group) }
                 }
             }
-            if featured.isEmpty { featured = Array(live.prefix(5)) }
+            if featured.count < 5 {
+                for ch in live where ch.logo != nil && featured.count < 8 {
+                    featured.append(ch)
+                }
+            }
+            if featured.isEmpty { featured = Array(live.prefix(8)) }
         }
     }
 
@@ -86,10 +91,18 @@ def apply(src):
     s = s.replace('setItems(items.filter { $0.sourceId != src.id } + result)', 'await publishItems(items.filter { $0.sourceId != src.id } + result)')
     s = edit_once(
         s,
+        '            queue = list ?? (liveByGroup[item.group] ?? [])',
+        '''            let grp = liveByGroup[item.group] ?? []
+            queue = list ?? (grp.count > 1 ? grp : live)''',
+        "Store.playQueue",
+    )
+    s = edit_once(
+        s,
         '        if let i = queue.firstIndex(where: { $0.id == item.id }) { queueIndex = i }\n        return startQueued(item)',
         '''        if let i = queue.firstIndex(where: { $0.id == item.id }) { queueIndex = i }
         else {
-            queue = liveByGroup[item.group] ?? [item]
+            let grp = liveByGroup[item.group] ?? []
+            queue = grp.count > 1 ? grp : live
             queueIndex = queue.firstIndex(where: { $0.id == item.id }) ?? 0
         }
         return startQueued(item)''',
@@ -131,6 +144,15 @@ def apply(src):
 }
 
 ''' + s[end:]
+
+    # Keep AVPlayer background playback & automatic PiP alive on iPhone home screen exit.
+    s = edit_once(
+        s,
+        '        player.allowsExternalPlayback = true',
+        '''        player.allowsExternalPlayback = true
+        player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible''',
+        "AVModel.backgroundPolicy",
+    )
 
     # Wire AVPlayerScreen & AVPlayerView with ProPlaybackMonitor (keeping full-bleed ignoresSafeArea).
     s = edit_once(

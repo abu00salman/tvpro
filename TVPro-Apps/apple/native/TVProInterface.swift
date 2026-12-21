@@ -1,15 +1,16 @@
 import SwiftUI
 
 private enum ProSection: String, CaseIterable {
-    case home, live, movies, series, more
+    case home, live, catalog, library, search
 
     var title: String {
+        let ar = AppLanguage.selected.isArabic
         switch self {
         case .home: return t("Home")
-        case .live: return AppLanguage.selected.isArabic ? "البث المباشر" : "Live TV"
-        case .movies: return t("Movies")
-        case .series: return t("Series")
-        case .more: return AppLanguage.selected.isArabic ? "مكتبتي" : "Library"
+        case .live: return ar ? "مباشر" : "Live TV"
+        case .catalog: return ar ? "المكتبة" : "Catalog"
+        case .library: return ar ? "مكتبتي" : "Library"
+        case .search: return t("Search")
         }
     }
 
@@ -17,34 +18,45 @@ private enum ProSection: String, CaseIterable {
         switch self {
         case .home: return "house.fill"
         case .live: return "tv.fill"
-        case .movies: return "film.stack"
-        case .series: return "play.tv"
-        case .more: return "books.vertical.fill"
+        case .catalog: return "film.stack"
+        case .library: return "books.vertical.fill"
+        case .search: return "magnifyingglass"
         }
     }
+}
+
+private enum ProCatalogKind: Int, CaseIterable {
+    case movies = 0
+    case series = 1
 }
 
 private struct ProPalette {
     let dark: Bool
     var background: Color { dark ? Color.black : Color(red: 0.94, green: 0.96, blue: 0.98) }
-    var surface: Color { dark ? Color(white: 0.11) : .white }
-    var elevated: Color { dark ? Color(white: 0.16) : Color(red: 0.90, green: 0.93, blue: 0.96) }
-    var border: Color { dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08) }
+    var surface: Color { dark ? Color(white: 0.11) : Color.white }
+    var elevated: Color { dark ? Color(white: 0.17) : Color(red: 0.90, green: 0.93, blue: 0.96) }
+    var border: Color { dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08) }
+    var text: Color { dark ? Color.white : Color(white: 0.08) }
+    var secondaryText: Color { dark ? Color.white.opacity(0.66) : Color(white: 0.42) }
+    var badgeBG: Color { dark ? Color.white.opacity(0.14) : Color.black.opacity(0.08) }
+    var badgeFG: Color { dark ? Color.white.opacity(0.92) : Color(white: 0.16) }
     var accent: Color { dark ? Color(red: 0.34, green: 0.86, blue: 0.84) : Color(red: 0.0, green: 0.44, blue: 0.46) }
-    var pillActiveBG: Color { dark ? .white : Color(red: 0.06, green: 0.10, blue: 0.14) }
-    var pillActiveFG: Color { dark ? .black : .white }
+    var pillActiveBG: Color { dark ? Color.white : Color(red: 0.06, green: 0.10, blue: 0.14) }
+    var pillActiveFG: Color { dark ? Color.black : Color.white }
 }
 
 struct TVProRootView: View {
     @EnvironmentObject private var store: AppStore
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorScheme) private var systemScheme
     @AppStorage("appAppearance") private var appearance = AppAppearance.dark.rawValue
     @AppStorage("appLanguage") private var language = AppLanguage.system.rawValue
     @AppStorage("pro.channelLayout") private var channelLayout = "grid"
     @AppStorage("tmdbKey") private var tmdbKey = ""
 
+    @ObservedObject private var downloads = ProDownloads.shared
+
     @State private var section: ProSection = .home
-    @State private var showSearch = false
+    @State private var catalogKind: ProCatalogKind = .movies
     @State private var showAdd = false
     @State private var showSettings = false
     @State private var showSettingsAdd = false
@@ -64,23 +76,33 @@ struct TVProRootView: View {
     @State private var displayed: [Item] = []
     @State private var filterReady = false
 
-    private var palette: ProPalette { ProPalette(dark: scheme == .dark) }
+    private var resolvedScheme: ColorScheme? {
+        (AppAppearance(rawValue: appearance) ?? .dark).colorScheme
+    }
+
+    private var isDark: Bool {
+        switch AppAppearance(rawValue: appearance) ?? .dark {
+        case .dark: return true
+        case .light: return false
+        case .system: return systemScheme == .dark
+        }
+    }
+
+    private var palette: ProPalette { ProPalette(dark: isDark) }
     private var ar: Bool { AppLanguage.selected.isArabic }
 
-    private func catalogue(for page: ProSection) -> [Item] {
+    private func currentItems(for page: ProSection) -> [Item] {
         switch page {
         case .live: return store.live
-        case .movies: return store.movies
-        case .series: return store.series
+        case .catalog: return catalogKind == .movies ? store.movies : store.series
         default: return []
         }
     }
 
-    private func groups(for page: ProSection) -> [String] {
+    private func currentGroups(for page: ProSection) -> [String] {
         switch page {
         case .live: return store.liveGroups
-        case .movies: return store.movieGroups
-        case .series: return store.seriesGroups
+        case .catalog: return catalogKind == .movies ? store.movieGroups : store.seriesGroups
         default: return []
         }
     }
@@ -88,7 +110,7 @@ struct TVProRootView: View {
     private var heroes: [Item] { store.featuredItems }
 
     private var filterKey: String {
-        "\(section.rawValue)|\(group ?? "")|\(favoriteOnly)|\(alphabetical)|\(store.catalogRevision)|\(store.favoriteRevision)|\(channelQuery)"
+        "\(section.rawValue)|\(catalogKind.rawValue)|\(group ?? "")|\(favoriteOnly)|\(alphabetical)|\(store.catalogRevision)|\(store.favoriteRevision)|\(channelQuery)"
     }
 
     private var needsFilter: Bool {
@@ -105,11 +127,16 @@ struct TVProRootView: View {
                         Button { selectedSeries = nil } label: {
                             Label(t("Close"), systemImage: "chevron.backward")
                                 .font(.subheadline.bold())
+                                .foregroundStyle(palette.text)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
-                                .tvProGlassCapsule()
+                                .background(palette.surface, in: Capsule())
+                                .overlay(Capsule().strokeBorder(palette.border))
                         }.buttonStyle(.plain)
                         Spacer()
-                        Text(item.displayTitle).font(.headline).lineLimit(1)
+                        Text(item.displayTitle)
+                            .font(.headline)
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     SeriesDetailView(item: item)
@@ -126,49 +153,56 @@ struct TVProRootView: View {
                 }
             }
         }
+        .foregroundStyle(palette.text)
         .tint(palette.accent)
+        .preferredColorScheme(resolvedScheme)
         .environment(\.locale, (AppLanguage(rawValue: language) ?? .system).locale)
         .environment(\.layoutDirection, (AppLanguage(rawValue: language) ?? .system).isArabic ? .rightToLeft : .leftToRight)
-        .sheet(isPresented: $showSearch) {
-            NavigationStack {
-                ScrollView { searchContent.padding(16) }
-                    .background(palette.background)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(t("Close")) { showSearch = false }
-                        }
-                    }
-            }
-        }
         .sheet(isPresented: $showSettings) {
             NavigationStack {
                 ScrollView { settingsContent.padding(16) }
-                    .background(palette.background)
+                    .background(palette.background.ignoresSafeArea())
+                    .foregroundStyle(palette.text)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(t("Close")) { showSettings = false }
+                                .foregroundStyle(palette.accent)
                         }
                     }
             }
-            .sheet(isPresented: $showSettingsAdd) { AddSourceView().environmentObject(store) }
+            .preferredColorScheme(resolvedScheme)
+            .tint(palette.accent)
+            .sheet(isPresented: $showSettingsAdd) {
+                AddSourceView()
+                    .environmentObject(store)
+                    .preferredColorScheme(resolvedScheme)
+            }
         }
         .sheet(isPresented: $showDownloads) {
             NavigationStack {
-                ProDownloadsView().environmentObject(store)
+                ProDownloadsView()
+                    .environmentObject(store)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button(t("Close")) { showDownloads = false }
+                                .foregroundStyle(palette.accent)
                         }
                     }
             }
+            .preferredColorScheme(resolvedScheme)
+            .tint(palette.accent)
         }
-        .sheet(isPresented: $showAdd) { AddSourceView().environmentObject(store) }
+        .sheet(isPresented: $showAdd) {
+            AddSourceView()
+                .environmentObject(store)
+                .preferredColorScheme(resolvedScheme)
+        }
         .fullScreenCover(item: $store.nowPlaying) { TVProPlayerScreen(req: $0) }
         .task { await store.bootstrap() }
         .task(id: filterKey) {
             filterReady = false
             guard needsFilter else { displayed = []; return }
-            let input = catalogue(for: section)
+            let input = currentItems(for: section)
             let chosen = group
             let onlyFavorites = favoriteOnly
             let favorites = store.favorites
@@ -192,7 +226,7 @@ struct TVProRootView: View {
             filterReady = true
         }
         .task(id: "\(section.rawValue)|\(store.catalogRevision)|\(store.favoriteRevision)") {
-            guard section == .more else { return }
+            guard section == .library else { return }
             libraryReady = false
             let input = store.items
             let ids = store.favorites
@@ -221,11 +255,9 @@ struct TVProRootView: View {
     }
 
     private func select(_ page: ProSection) {
-        guard page != section || showSearch || selectedSeries != nil else { return }
+        guard page != section || selectedSeries != nil else { return }
         selectedSeries = nil
         section = page
-        showSearch = false
-        query = ""
         channelQuery = ""
         group = nil
         favoriteOnly = false
@@ -235,61 +267,76 @@ struct TVProRootView: View {
     }
 
     private func play(_ item: Item) {
-        if showSearch {
-            showSearch = false
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 350_000_000)
-                if item.seriesId != nil { selectedSeries = item } else { store.play(item) }
-            }
-        } else if item.seriesId != nil {
+        if item.seriesId != nil {
             selectedSeries = item
         } else {
             store.play(item)
         }
     }
 
-    // MARK: - Floating Top Actions
+    // MARK: - Top-Right Action Buttons (Night/Day · Language · Refresh · Settings)
 
-    @ViewBuilder private var floatingActions: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 8) { actionButtons }
-        } else {
-            actionButtons
-        }
-    }
-
-    private var actionButtons: some View {
+    @ViewBuilder
+    private func headerActions(onHero: Bool) -> some View {
+        let fg: Color = onHero ? .white : palette.text
         HStack(spacing: 7) {
-            iconButton("magnifyingglass", label: t("Search")) {
-                selectedSeries = nil
-                showSearch.toggle()
-                query = ""
+            // Night / Day quick toggle
+            Button {
+                appearance = isDark ? AppAppearance.light.rawValue : AppAppearance.dark.rawValue
+            } label: {
+                Image(systemName: isDark ? "sun.max.fill" : "moon.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isDark ? Color.yellow : fg)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+                    .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
             }
-            Button { language = ar ? AppLanguage.english.rawValue : AppLanguage.arabic.rawValue } label: {
+            .buttonStyle(.plain)
+            .accessibilityLabel(t(isDark ? "Day mode" : "Night mode"))
+
+            // Language quick toggle
+            Button {
+                language = ar ? AppLanguage.english.rawValue : AppLanguage.arabic.rawValue
+            } label: {
                 Text(ar ? "EN" : "ع")
                     .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(fg)
                     .frame(width: 38, height: 38)
-                    .tvProGlassCircle()
+                    .contentShape(Circle())
+                    .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(t("Language"))
 
-            iconButton("arrow.clockwise", label: t("Refresh")) { Task { await store.refresh() } }
-                .disabled(store.loading || store.sources.isEmpty)
+            // Refresh
+            Button { Task { await store.refresh() } } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+                    .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
+            }
+            .buttonStyle(.plain)
+            .disabled(store.loading || store.sources.isEmpty)
+            .accessibilityLabel(t("Refresh"))
 
-            iconButton("gearshape.fill", label: t("Settings")) { showSettings = true }
+            // Settings
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+                    .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("Settings"))
         }
-    }
-
-    private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .frame(width: 38, height: 38)
-                .tvProGlassCircle()
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     // MARK: - Pages
@@ -303,18 +350,21 @@ struct TVProRootView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         pageHeader(page.title)
                         if store.loading { importStatus }
+                        if downloads.pending != nil { activeDownloadBanner }
                         switch page {
-                        case .live, .movies, .series:
-                            libraryContent(page)
-                        case .more:
+                        case .live, .catalog:
+                            catalogPageContent(page)
+                        case .library:
                             personalLibrary
+                        case .search:
+                            searchContent
                         case .home:
                             EmptyView()
                         }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
-                    .padding(.bottom, 28)
+                    .padding(.bottom, 32)
                     .frame(maxWidth: 1100)
                     .frame(maxWidth: .infinity)
                 }
@@ -326,25 +376,59 @@ struct TVProRootView: View {
 
     private func pageHeader(_ heading: String) -> some View {
         HStack(spacing: 10) {
-            Text(heading).font(.system(size: 31, weight: .bold))
+            Text(heading)
+                .font(.system(size: 30, weight: .bold))
+                .foregroundStyle(palette.text)
             Spacer(minLength: 8)
-            floatingActions
+            headerActions(onHero: false)
         }
     }
 
     private var importStatus: some View {
         HStack(spacing: 9) {
-            ProgressView().scaleEffect(0.8)
-            Text(ar ? "جارٍ تحديث الاشتراك…" : "Syncing subscription…").font(.caption.weight(.semibold))
+            ProgressView().tint(palette.accent).scaleEffect(0.85)
+            Text(ar ? "جارٍ تحديث الاشتراك…" : "Syncing subscription…")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(palette.text)
             Spacer()
             Text("\(store.live.count) · \(store.movies.count) · \(store.series.count)")
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(palette.secondaryText)
         }
-        .padding(.horizontal, 14).padding(.vertical, 9)
+        .padding(.horizontal, 14).padding(.vertical, 10)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.border))
     }
 
-    // MARK: - Native IPTV Full-Bleed Cinema Home (photo-4.jpg)
+    private var activeDownloadBanner: some View {
+        Button { showDownloads = true } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Label(downloads.pending ?? "", systemImage: "arrow.down.circle.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(palette.text)
+                        .lineLimit(1)
+                    Spacer()
+                    if let f = downloads.progressFraction {
+                        Text("\(Int((f * 100).rounded()))%")
+                            .font(.caption.monospacedDigit().bold())
+                            .foregroundStyle(palette.accent)
+                    }
+                }
+                if let f = downloads.progressFraction {
+                    ProgressView(value: f).tint(palette.accent)
+                } else {
+                    ProgressView().tint(palette.accent)
+                }
+            }
+            .padding(12)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Native IPTV Full-Bleed Cinema Home (photo-8.jpg & photo-9.jpg)
 
     private var homeContent: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -360,8 +444,9 @@ struct TVProRootView: View {
                 .padding(.top, 64)
             }
 
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 26) {
                 if store.loading && !heroes.isEmpty { importStatus }
+                if downloads.pending != nil { activeDownloadBanner }
 
                 if !store.recents.isEmpty {
                     continueWatchingShelf
@@ -370,14 +455,20 @@ struct TVProRootView: View {
                     liveNowShelf
                 }
                 if !store.movies.isEmpty {
-                    shelf(ar ? "أفلام" : "Movies", items: Array(store.movies.prefix(14)), page: .movies)
+                    shelf(ar ? "أفلام" : "Movies", items: Array(store.movies.prefix(20))) {
+                        catalogKind = .movies
+                        select(.catalog)
+                    }
                 }
                 if !store.series.isEmpty {
-                    shelf(t("Series"), items: Array(store.series.prefix(14)), page: .series)
+                    shelf(t("Series"), items: Array(store.series.prefix(20))) {
+                        catalogKind = .series
+                        select(.catalog)
+                    }
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 32)
+            .padding(.bottom, 36)
             .frame(maxWidth: 1100)
             .frame(maxWidth: .infinity)
         }
@@ -385,10 +476,12 @@ struct TVProRootView: View {
 
     private var cinemaHero: some View {
         let count = heroes.count
-        let current = heroes[min(heroIndex, max(0, count - 1))]
+        let safeIdx = min(heroIndex, max(0, count - 1))
+        let current = heroes[safeIdx]
         let hasResume = current.kind != .live && ResumeStore.fraction(current.id) != nil
 
         return ZStack(alignment: .bottom) {
+            // Swipeable Full-Bleed Hero Poster Carousel
             TabView(selection: $heroIndex) {
                 ForEach(Array(heroes.enumerated()), id: \.offset) { idx, item in
                     GeometryReader { geo in
@@ -400,43 +493,49 @@ struct TVProRootView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 460)
+            .frame(height: 510)
 
-            // Cinema top & bottom gradients
+            // Cinema top & bottom vignette gradients
             LinearGradient(
-                colors: [Color.black.opacity(0.65), .clear, .clear, palette.background.opacity(0.85), palette.background],
+                colors: [
+                    Color.black.opacity(0.68),
+                    .clear,
+                    .clear,
+                    Color.black.opacity(0.58),
+                    palette.background.opacity(0.92),
+                    palette.background
+                ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
 
-            // Floating header over hero (like photo-4.jpg)
+            // Floating top header over hero (Home title + Night/Day · Lang · Refresh · Settings)
             VStack {
                 HStack(spacing: 10) {
                     Text(ar ? "الرئيسية" : "Home")
-                        .font(.system(size: 30, weight: .bold))
+                        .font(.system(size: 32, weight: .bold))
                         .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.5), radius: 6, y: 2)
+                        .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
                     Spacer()
-                    floatingActions
-                        .foregroundStyle(.white)
+                    headerActions(onHero: true)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 56)
                 Spacer()
             }
 
-            // Centered Hero Info + White Resume/Play Pill + Plus Circle + Dots (photo-4.jpg)
+            // Centered Hero Title + Metadata + White Play/Resume Pill + Glass Plus + Stretched Active Dot
             VStack(spacing: 10) {
                 Text(current.displayTitle)
                     .font(.system(size: 32, weight: .heavy))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .shadow(color: .black.opacity(0.65), radius: 8, y: 2)
+                    .shadow(color: .black.opacity(0.75), radius: 8, y: 2)
 
                 HStack(spacing: 6) {
-                    Text(current.kind == .live ? ProSection.live.title : current.kind == .movie ? t("Movies") : t("Series"))
+                    Text(current.kind == .live ? (ar ? "بث مباشر" : "Live TV") : current.kind == .movie ? (ar ? "فيلم" : "Movie") : (ar ? "مسلسل" : "Series"))
                     Text("·")
                     Text(current.group).lineLimit(1)
                     if let badge = current.badges.first {
@@ -445,7 +544,7 @@ struct TVProRootView: View {
                     }
                 }
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(.white.opacity(0.84))
 
                 HStack(spacing: 12) {
                     Button { play(current) } label: {
@@ -455,9 +554,10 @@ struct TVProRootView: View {
                         )
                         .font(.headline.weight(.bold))
                         .foregroundStyle(.black)
-                        .padding(.horizontal, 34)
-                        .padding(.vertical, 13)
+                        .padding(.horizontal, 38)
+                        .padding(.vertical, 14)
                         .background(Color.white, in: Capsule())
+                        .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
                     }
                     .buttonStyle(.plain)
 
@@ -465,76 +565,81 @@ struct TVProRootView: View {
                         Image(systemName: store.isFavorite(current) ? "checkmark" : "plus")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundStyle(.white)
-                            .frame(width: 48, height: 48)
+                            .frame(width: 50, height: 50)
+                            .contentShape(Circle())
                             .tvProGlassCircle()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(t("Favorites"))
                 }
-                .padding(.top, 4)
+                .padding(.top, 6)
 
                 if count > 1 {
-                    HStack(spacing: 7) {
+                    HStack(spacing: 6) {
                         ForEach(0..<count, id: \.self) { idx in
-                            Circle()
-                                .fill(idx == heroIndex ? Color.white : Color.white.opacity(0.32))
-                                .frame(width: idx == heroIndex ? 7 : 6, height: idx == heroIndex ? 7 : 6)
+                            Capsule()
+                                .fill(idx == safeIdx ? Color.white : Color.white.opacity(0.34))
+                                .frame(width: idx == safeIdx ? 18 : 6, height: 6)
+                                .animation(.easeInOut(duration: 0.2), value: safeIdx)
                                 .onTapGesture { withAnimation { heroIndex = idx } }
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, 8)
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.bottom, 12)
+            .padding(.bottom, 14)
         }
-        .frame(height: 460)
+        .frame(height: 510)
     }
 
     private var continueWatchingShelf: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            HStack(spacing: 5) {
                 Text(ar ? "متابعة المشاهدة" : "Continue Watching")
                     .font(.title3.weight(.bold))
+                    .foregroundStyle(palette.text)
                 Image(systemName: "chevron.forward")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                 Spacer()
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(store.recents.prefix(12)) { item in
+                    ForEach(store.recents.prefix(15)) { item in
                         Button { play(item) } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 ZStack(alignment: .bottom) {
                                     if item.kind == .live {
-                                        ProChannelLogoBadge(item: item, width: 175, height: 102)
+                                        ProChannelLogoBadge(item: item, width: 210, height: 120)
                                     } else {
                                         ArtThumb(item: item, fit: false)
-                                            .frame(width: 175, height: 102)
+                                            .frame(width: 210, height: 120)
                                             .clipped()
                                     }
-                                    LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
-                                    if item.kind != .live, let f = ResumeStore.fraction(item.id) {
-                                        GeometryReader { g in
-                                            ZStack(alignment: .leading) {
-                                                Capsule().fill(Color.white.opacity(0.3))
-                                                Capsule().fill(Color.white).frame(width: max(8, g.size.width * f))
+                                    LinearGradient(colors: [.clear, .black.opacity(0.80)], startPoint: .center, endPoint: .bottom)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(item.displayTitle)
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(.white)
+                                            .lineLimit(1)
+                                        if item.kind != .live, let f = ResumeStore.fraction(item.id) {
+                                            GeometryReader { g in
+                                                ZStack(alignment: .leading) {
+                                                    Capsule().fill(Color.white.opacity(0.32))
+                                                    Capsule().fill(Color.white).frame(width: max(8, g.size.width * f))
+                                                }
                                             }
+                                            .frame(height: 3.5)
                                         }
-                                        .frame(height: 3.5)
-                                        .padding(.horizontal, 10)
-                                        .padding(.bottom, 8)
                                     }
+                                    .padding(.horizontal, 10)
+                                    .padding(.bottom, 8)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
-                                .frame(width: 175, height: 102)
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
-
-                                Text(item.displayTitle)
-                                    .font(.caption.weight(.semibold))
-                                    .lineLimit(1)
-                                    .frame(width: 175, alignment: .leading)
+                                .frame(width: 210, height: 120)
+                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border))
                             }
                         }
                         .buttonStyle(.plain)
@@ -547,7 +652,9 @@ struct TVProRootView: View {
     private var liveNowShelf: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(ar ? "مباشر الآن" : "Live Now").font(.title3.weight(.bold))
+                Text(ar ? "مباشر الآن" : "Live Now")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(palette.text)
                 Spacer()
                 Button { select(.live) } label: {
                     Label(ar ? "عرض الكل" : "See all", systemImage: "chevron.forward")
@@ -557,39 +664,39 @@ struct TVProRootView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(store.live.prefix(12)) { item in
+                    ForEach(store.live.prefix(20)) { item in
                         liveChannelCard(item)
-                            .frame(width: 168)
+                            .frame(width: 170)
                     }
                 }
             }
         }
     }
 
-    private func shelf(_ heading: String, items: [Item], page: ProSection?) -> some View {
+    private func shelf(_ heading: String, items: [Item], onSeeAll: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(heading).font(.title3.weight(.bold))
+                Text(heading)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(palette.text)
                 Spacer()
-                if let page {
-                    Button { select(page) } label: {
-                        Label(ar ? "عرض الكل" : "See all", systemImage: "chevron.forward")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(palette.accent)
-                    }.buttonStyle(.plain)
-                }
+                Button(action: onSeeAll) {
+                    Label(ar ? "عرض الكل" : "See all", systemImage: "chevron.forward")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.accent)
+                }.buttonStyle(.plain)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(items) { item in
-                        posterCard(item).frame(width: 118)
+                        posterCard(item).frame(width: 120)
                     }
                 }
             }
         }
     }
 
-    // MARK: - Native IPTV Live Channel Card (photo-10.png)
+    // MARK: - Live TV Channel Card (Dark & Light Mode Safe!)
 
     private func liveChannelCard(_ item: Item) -> some View {
         Button { play(item) } label: {
@@ -604,17 +711,18 @@ struct TVProRootView: View {
                     if let badge = item.badges.first {
                         Text(badge)
                             .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.85))
+                            .foregroundStyle(palette.badgeFG)
                             .padding(.horizontal, 6).padding(.vertical, 3)
-                            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                            .background(palette.badgeBG, in: RoundedRectangle(cornerRadius: 5))
                     }
                 }
                 .overlay(alignment: .topLeading) {
                     Button { store.toggleFavorite(item) } label: {
                         Image(systemName: store.isFavorite(item) ? "star.fill" : "star")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(store.isFavorite(item) ? .yellow : .secondary)
-                            .frame(width: 28, height: 28)
+                            .foregroundStyle(store.isFavorite(item) ? .yellow : palette.secondaryText)
+                            .frame(width: 30, height: 30)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -622,11 +730,11 @@ struct TVProRootView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.displayTitle)
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.text)
                         .lineLimit(1)
                     Text(ar ? "مباشر" : "Live")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                     Capsule()
                         .fill(palette.border)
                         .frame(height: 2.5)
@@ -661,7 +769,7 @@ struct TVProRootView: View {
                     Image(systemName: store.isFavorite(item) ? "heart.fill" : "heart")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(store.isFavorite(item) ? Color(red: 1, green: 0.42, blue: 0.52) : .white)
-                        .frame(width: 30, height: 30)
+                        .frame(width: 32, height: 32)
                         .background(Color.black.opacity(0.62), in: Circle())
                 }
                 .buttonStyle(.plain)
@@ -674,10 +782,10 @@ struct TVProRootView: View {
                     Text(item.displayTitle)
                         .font(.caption.weight(.semibold))
                         .lineLimit(2)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.text)
                     Text(item.group)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -698,22 +806,38 @@ struct TVProRootView: View {
         }
     }
 
-    // MARK: - Live TV / Movies / Series Catalog (photo-10.png)
+    // MARK: - Live TV & Catalog (Movies + Series)
 
-    private func libraryContent(_ page: ProSection) -> some View {
-        let catalogue = catalogue(for: page)
+    private func catalogPageContent(_ page: ProSection) -> some View {
+        let catalogue = currentItems(for: page)
         let applying = page == section && needsFilter
         let filtered = applying ? (filterReady ? displayed : []) : catalogue
 
         return VStack(alignment: .leading, spacing: 14) {
+            // Movies / Series segmented switcher on Catalog tab
+            if page == .catalog {
+                Picker("", selection: $catalogKind) {
+                    Text(t("Movies")).tag(ProCatalogKind.movies)
+                    Text(t("Series")).tag(ProCatalogKind.series)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: catalogKind) { _ in
+                    group = nil
+                    favoriteOnly = false
+                    visible = 120
+                    filterReady = false
+                }
+            }
+
             if page == .live {
                 HStack(spacing: 9) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    Image(systemName: "magnifyingglass").foregroundStyle(palette.secondaryText)
                     TextField(ar ? "ابحث عن قناة" : "Search channels", text: $channelQuery)
+                        .foregroundStyle(palette.text)
                         .autocorrectionDisabled()
                     if !channelQuery.isEmpty {
                         Button { channelQuery = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
                         }.buttonStyle(.plain)
                     }
                 }
@@ -723,12 +847,11 @@ struct TVProRootView: View {
                 .onChange(of: channelQuery) { _ in visible = 120; filterReady = false }
             }
 
-            // Native IPTV Pill Filter Bar (Categories / Favourites / All / Layout)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 9) {
                     Menu {
                         Button(t("All")) { filterReady = false; group = nil; visible = 120 }
-                        ForEach(groups(for: page), id: \.self) { g in
+                        ForEach(currentGroups(for: page), id: \.self) { g in
                             Button(g) { filterReady = false; group = g; visible = 120 }
                         }
                     } label: {
@@ -791,7 +914,6 @@ struct TVProRootView: View {
                 }
             }
 
-            // Counter caption like Native IPTV photo-10.png
             if !filtered.isEmpty {
                 let shownCount = min(filtered.count, page == section ? visible : 120)
                 Text(
@@ -800,15 +922,15 @@ struct TVProRootView: View {
                         : (ar ? "\(filtered.count) عنصر" : "\(filtered.count) items")
                 )
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
             }
 
             if applying && !filterReady {
-                ProgressView().frame(maxWidth: .infinity).padding(30)
+                ProgressView().tint(palette.accent).frame(maxWidth: .infinity).padding(30)
             } else if filtered.isEmpty {
                 if !catalogue.isEmpty {
                     Text(ar ? "لا توجد نتائج مطابقة" : "No matching results")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(palette.secondaryText)
                         .padding(24)
                         .frame(maxWidth: .infinity)
                 } else {
@@ -824,14 +946,22 @@ struct TVProRootView: View {
                                         ProChannelLogoBadge(item: item, width: 64, height: 42)
                                         VStack(alignment: .leading, spacing: 3) {
                                             HStack(spacing: 6) {
-                                                Text(item.displayTitle).font(.subheadline.weight(.bold)).lineLimit(1)
+                                                Text(item.displayTitle)
+                                                    .font(.subheadline.weight(.bold))
+                                                    .foregroundStyle(palette.text)
+                                                    .lineLimit(1)
                                                 if let b = item.badges.first {
-                                                    Text(b).font(.system(size: 9, weight: .bold))
+                                                    Text(b)
+                                                        .font(.system(size: 9, weight: .bold))
+                                                        .foregroundStyle(palette.badgeFG)
                                                         .padding(.horizontal, 5).padding(.vertical, 2)
-                                                        .background(palette.elevated, in: RoundedRectangle(cornerRadius: 4))
+                                                        .background(palette.badgeBG, in: RoundedRectangle(cornerRadius: 4))
                                                 }
                                             }
-                                            Text(item.group).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                            Text(item.group)
+                                                .font(.caption)
+                                                .foregroundStyle(palette.secondaryText)
+                                                .lineLimit(1)
                                         }
                                         Spacer(minLength: 0)
                                     }
@@ -839,7 +969,7 @@ struct TVProRootView: View {
 
                                 Button { store.toggleFavorite(item) } label: {
                                     Image(systemName: store.isFavorite(item) ? "star.fill" : "star")
-                                        .foregroundStyle(store.isFavorite(item) ? .yellow : .secondary)
+                                        .foregroundStyle(store.isFavorite(item) ? .yellow : palette.secondaryText)
                                         .frame(width: 40, height: 40)
                                 }.buttonStyle(.plain)
                             }
@@ -847,9 +977,7 @@ struct TVProRootView: View {
                             .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
                         }
-                        if filtered.count > visible {
-                            loadMoreButton
-                        }
+                        if filtered.count > visible { loadMoreButton }
                     }
                 } else {
                     VStack(spacing: 14) {
@@ -857,13 +985,9 @@ struct TVProRootView: View {
                             columns: [GridItem(.adaptive(minimum: 158, maximum: 240), spacing: 12, alignment: .top)],
                             spacing: 12
                         ) {
-                            ForEach(filtered.prefix(visible)) { item in
-                                liveChannelCard(item)
-                            }
+                            ForEach(filtered.prefix(visible)) { item in liveChannelCard(item) }
                         }
-                        if filtered.count > visible {
-                            loadMoreButton
-                        }
+                        if filtered.count > visible { loadMoreButton }
                     }
                 }
             } else {
@@ -876,12 +1000,12 @@ struct TVProRootView: View {
         HStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(iconColor ?? (active ? palette.pillActiveFG : .primary))
+                .foregroundStyle(iconColor ?? (active ? palette.pillActiveFG : palette.text))
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
         }
-        .foregroundStyle(active ? palette.pillActiveFG : .primary)
+        .foregroundStyle(active ? palette.pillActiveFG : palette.text)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .background(active ? palette.pillActiveBG : palette.surface, in: Capsule())
@@ -892,6 +1016,7 @@ struct TVProRootView: View {
         Button { visible += 120 } label: {
             Text(ar ? "عرض المزيد" : "Load more")
                 .font(.subheadline.bold())
+                .foregroundStyle(palette.text)
                 .padding(13)
                 .frame(maxWidth: .infinity)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -906,13 +1031,9 @@ struct TVProRootView: View {
                 alignment: .leading,
                 spacing: 18
             ) {
-                ForEach(items.prefix(limit ?? visible)) { item in
-                    posterCard(item)
-                }
+                ForEach(items.prefix(limit ?? visible)) { item in posterCard(item) }
             }
-            if items.count > (limit ?? visible) {
-                loadMoreButton
-            }
+            if items.count > (limit ?? visible) { loadMoreButton }
         }
     }
 
@@ -923,8 +1044,9 @@ struct TVProRootView: View {
                 .foregroundStyle(palette.accent)
             Text(store.loading ? (ar ? "يتم تجهيز المكتبة…" : "Preparing library…") : (ar ? "لا يوجد محتوى للعرض" : "Nothing to display"))
                 .font(.headline)
+                .foregroundStyle(palette.text)
             if store.loading {
-                ProgressView()
+                ProgressView().tint(palette.accent)
             } else {
                 if let error = store.error {
                     Text(error).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
@@ -944,23 +1066,50 @@ struct TVProRootView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.border))
     }
 
-    // MARK: - Search & Library
+    // MARK: - Dedicated Search Tab
 
     private var searchContent: some View {
-        VStack(alignment: .leading, spacing: 15) {
-            Text(t("Search")).font(.largeTitle.bold())
-            TextField(t("Search channels, movies, series"), text: $query)
-                .padding(13)
-                .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
-                .onChange(of: query) { _ in visible = 120 }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(palette.secondaryText)
+                TextField(t("Search channels, movies, series"), text: $query)
+                    .foregroundStyle(palette.text)
+                    .autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(palette.secondaryText)
+                    }.buttonStyle(.plain)
+                }
+            }
+            .padding(13)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+            .onChange(of: query) { _ in visible = 120 }
+
             if !results.isEmpty {
                 posterGrid(results)
             } else if query.count >= 2 {
-                Text(ar ? "لا توجد نتائج" : "No results").foregroundStyle(.secondary)
+                Text(ar ? "لا توجد نتائج" : "No results")
+                    .foregroundStyle(palette.secondaryText)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 30)
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.largeTitle)
+                        .foregroundStyle(palette.secondaryText)
+                    Text(ar ? "ابحث في القنوات المباشرة والأفلام والمسلسلات" : "Search across Live TV, Movies, and Series")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.secondaryText)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 48)
             }
         }
     }
+
+    // MARK: - Personal Library
 
     private var personalLibrary: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -969,10 +1118,19 @@ struct TVProRootView: View {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.title3)
                         .foregroundStyle(palette.accent)
-                    Text(proL("التنزيلات على الجهاز", "Offline Downloads"))
-                        .font(.headline)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(proL("التنزيلات على الجهاز", "Offline Downloads"))
+                            .font(.headline)
+                            .foregroundStyle(palette.text)
+                        if let name = downloads.pending {
+                            Text(name).font(.caption).foregroundStyle(palette.accent).lineLimit(1)
+                        } else {
+                            Text(ar ? "\(downloads.files.count) ملفات محفوظة" : "\(downloads.files.count) saved files")
+                                .font(.caption).foregroundStyle(palette.secondaryText)
+                        }
+                    }
                     Spacer()
-                    Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                    Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
                 }
                 .padding(14)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -987,7 +1145,7 @@ struct TVProRootView: View {
             .onChange(of: viewingFavorites) { _ in visible = 120 }
 
             if viewingFavorites && !libraryReady {
-                ProgressView().frame(maxWidth: .infinity).padding(28)
+                ProgressView().tint(palette.accent).frame(maxWidth: .infinity).padding(28)
             } else {
                 let saved = viewingFavorites
                     ? libraryFavorites
@@ -999,7 +1157,7 @@ struct TVProRootView: View {
                         Text(viewingFavorites
                              ? (ar ? "أضف محتواك المفضل ليظهر هنا" : "Save your favorites to find them here")
                              : (ar ? "ستظهر مشاهداتك الأخيرة هنا" : "Your recent playback will appear here"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(palette.secondaryText)
                             .multilineTextAlignment(.center)
                         Button { select(.home) } label: {
                             Text(ar ? "تصفح المحتوى" : "Explore")
@@ -1015,17 +1173,19 @@ struct TVProRootView: View {
         }
     }
 
-    // MARK: - Grouped Native IPTV Settings (photo-9.png)
+    // MARK: - Grouped Settings (Dark & Light Safe!)
 
     private var settingsContent: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(t("Settings")).font(.largeTitle.bold())
+            Text(t("Settings"))
+                .font(.largeTitle.bold())
+                .foregroundStyle(palette.text)
 
-            // Sources group
+            // Sources
             VStack(alignment: .leading, spacing: 10) {
                 Text(ar ? "المصادر والاشتراكات" : "Sources")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .textCase(.uppercase)
 
                 VStack(spacing: 0) {
@@ -1037,9 +1197,9 @@ struct TVProRootView: View {
                                 .frame(width: 34, height: 34)
                                 .background(palette.accent, in: RoundedRectangle(cornerRadius: 8))
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(source.name).font(.headline)
+                                Text(source.name).font(.headline).foregroundStyle(palette.text)
                                 Text(source.type == .m3u ? "M3U" : source.type.rawValue.uppercased())
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(palette.secondaryText)
                             }
                             Spacer()
                             Text(ar ? "نشط" : "Active")
@@ -1072,9 +1232,9 @@ struct TVProRootView: View {
                                 .background(Color.green, in: RoundedRectangle(cornerRadius: 8))
                             Text(ar ? "إضافة مصدر جديد" : "Add Source")
                                 .font(.headline)
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(palette.text)
                             Spacer()
-                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                            Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
                         }
                         .padding(14)
                     }.buttonStyle(.plain)
@@ -1085,6 +1245,7 @@ struct TVProRootView: View {
                 Button { Task { await store.refresh() } } label: {
                     Label(t("Refresh"), systemImage: "arrow.clockwise")
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(palette.text)
                         .frame(maxWidth: .infinity)
                         .padding(13)
                         .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -1098,11 +1259,11 @@ struct TVProRootView: View {
                 }
             }
 
-            // Advanced group (Video Player, Downloads, Channel Layout)
+            // Advanced
             VStack(alignment: .leading, spacing: 10) {
                 Text(proL("المشغّل والتخصيص", "Advanced"))
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .textCase(.uppercase)
 
                 VStack(spacing: 0) {
@@ -1112,11 +1273,13 @@ struct TVProRootView: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
                                 .background(Color.indigo, in: RoundedRectangle(cornerRadius: 8))
-                            Text(proL("مشغل الفيديو", "Video Player")).font(.headline)
+                            Text(proL("مشغل الفيديو", "Video Player"))
+                                .font(.headline)
+                                .foregroundStyle(palette.text)
                             Spacer()
                             Text(ProPlaybackPrefs.engine == "auto" ? proL("تلقائي", "Auto") : ProPlaybackPrefs.engine.uppercased())
-                                .font(.caption).foregroundStyle(.secondary)
-                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(palette.secondaryText)
+                            Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
                         }.padding(14)
                     }.buttonStyle(.plain)
 
@@ -1128,9 +1291,11 @@ struct TVProRootView: View {
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
                                 .background(Color.blue, in: RoundedRectangle(cornerRadius: 8))
-                            Text(proL("التنزيلات والتخزين", "Downloads & Storage")).font(.headline)
+                            Text(proL("التنزيلات والتخزين", "Downloads & Storage"))
+                                .font(.headline)
+                                .foregroundStyle(palette.text)
                             Spacer()
-                            Image(systemName: "chevron.forward").foregroundStyle(.secondary)
+                            Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
                         }.padding(14)
                     }.buttonStyle(.plain)
                 }
@@ -1144,11 +1309,11 @@ struct TVProRootView: View {
                 .pickerStyle(.segmented)
             }
 
-            // Appearance group
+            // Appearance & Language
             VStack(alignment: .leading, spacing: 10) {
                 Text(t("Appearance"))
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .textCase(.uppercase)
 
                 Picker(t("Display mode"), selection: $appearance) {
@@ -1156,16 +1321,23 @@ struct TVProRootView: View {
                     Text(t("Day mode")).tag(AppAppearance.light.rawValue)
                     Text(t("Follow system")).tag(AppAppearance.system.rawValue)
                 }.pickerStyle(.segmented)
+
+                Picker(t("Language"), selection: $language) {
+                    Text(t("System language")).tag(AppLanguage.system.rawValue)
+                    Text("العربية").tag(AppLanguage.arabic.rawValue)
+                    Text("English").tag(AppLanguage.english.rawValue)
+                }.pickerStyle(.segmented)
             }
 
-            // Artwork group
+            // Artwork
             VStack(alignment: .leading, spacing: 10) {
                 Text(t("Artwork"))
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.secondaryText)
                     .textCase(.uppercase)
 
                 SecureField(t("TMDB API key (optional)"), text: $tmdbKey)
+                    .foregroundStyle(palette.text)
                     .textInputAutocapitalization(.never)
                     .padding(13)
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -1178,7 +1350,7 @@ struct TVProRootView: View {
 
             Text(ar ? "TV Pro مشغّل مستقل لا يحتوي على اشتراكات أو قنوات مدمجة." : "TV Pro is an independent player with no bundled subscriptions or channels.")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.secondaryText)
         }
     }
 }

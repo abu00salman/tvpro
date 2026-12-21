@@ -1,9 +1,112 @@
 import SwiftUI
 import AVKit
+import MediaPlayer
 import MobileVLCKit
 import UIKit
 
 func proL(_ ar: String, _ en: String) -> String { AppLanguage.selected.isArabic ? ar : en }
+
+// MARK: - iOS Now Playing (Dynamic Island / Lock Screen / Control Center playback controls)
+
+@MainActor
+final class ProNowPlayingBridge {
+    static let shared = ProNowPlayingBridge()
+    private var playHandler: (() -> Void)?
+    private var pauseHandler: (() -> Void)?
+    private var toggleHandler: (() -> Void)?
+    private var nextHandler: (() -> Void)?
+    private var prevHandler: (() -> Void)?
+    private var registered = false
+
+    private func ensureRegistered() {
+        guard !registered else { return }
+        registered = true
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.isEnabled = true
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.playHandler?() }
+            return .success
+        }
+        center.pauseCommand.isEnabled = true
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pauseHandler?() }
+            return .success
+        }
+        center.togglePlayPauseCommand.isEnabled = true
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.toggleHandler?() }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.nextHandler?() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.prevHandler?() }
+            return .success
+        }
+    }
+
+    func bind(
+        title: String,
+        subtitle: String,
+        isLive: Bool,
+        isPlaying: Bool,
+        duration: Double = 0,
+        elapsed: Double = 0,
+        canStep: Bool = false,
+        onPlay: @escaping () -> Void,
+        onPause: @escaping () -> Void,
+        onToggle: @escaping () -> Void,
+        onNext: (() -> Void)? = nil,
+        onPrev: (() -> Void)? = nil
+    ) {
+        ensureRegistered()
+        playHandler = onPlay
+        pauseHandler = onPause
+        toggleHandler = onToggle
+        nextHandler = onNext
+        prevHandler = onPrev
+
+        let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.isEnabled = canStep && onNext != nil
+        center.previousTrackCommand.isEnabled = canStep && onPrev != nil
+
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: subtitle,
+            MPNowPlayingInfoPropertyIsLiveStream: isLive,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+        ]
+        if !isLive && duration > 0 && duration.isFinite {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0, elapsed)
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+    }
+
+    func updateState(isPlaying: Bool, duration: Double = 0, elapsed: Double = 0) {
+        guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+        if duration > 0 && duration.isFinite {
+            info[MPMediaItemPropertyPlaybackDuration] = duration
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = max(0, elapsed)
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
+    }
+
+    func clear() {
+        playHandler = nil
+        pauseHandler = nil
+        toggleHandler = nil
+        nextHandler = nil
+        prevHandler = nil
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+    }
+}
 
 // MARK: - Playback preferences
 
@@ -67,7 +170,7 @@ enum ProChannelMonogram {
 
 struct ProAirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
-        let view = AVRoutePickerView()
+        let view = AVRoutePickerView(frame: CGRect(x: 0, y: 0, width: 38, height: 38))
         view.tintColor = .white
         view.activeTintColor = UIColor(red: 0.38, green: 0.88, blue: 0.85, alpha: 1)
         view.prioritizesVideoDevices = true
@@ -304,7 +407,7 @@ struct TVProPlayerScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            // Full-bleed playback surface
+            // Engine view (video surface handles its own ignoresSafeArea; chrome respects safe areas!)
             Group {
                 switch engine {
                 case .av(let url, let fb):
@@ -320,6 +423,7 @@ struct TVProPlayerScreen: View {
                         onPiPStart: { dismiss() },
                         monitor: monitor
                     )
+                    .ignoresSafeArea()
                 case .vlc(let url):
                     TVProVLCPlayerView(
                         req: req,
@@ -334,7 +438,7 @@ struct TVProPlayerScreen: View {
                         monitor: monitor,
                         canStep: store.canStep,
                         isFavorite: req.item.map { store.isFavorite($0) } ?? false,
-                        onClose: { dismiss() },
+                        onClose: { closePlayer() },
                         onToggleFavorite: { if let it = req.item { store.toggleFavorite(it) } },
                         onZap: { zap($0) },
                         onSwitchToAV: { switchToAV() },
@@ -353,70 +457,103 @@ struct TVProPlayerScreen: View {
                 }
             }
             .id("\(req.id)|\(isAV)")
-            .ignoresSafeArea()
 
-            // Floating compact glass pill for AVPlayer (never shrinks video or covers AVKit corners)
+            // Floating safe-area-aware glass bar for AVPlayer
             if isAV && activeTab == nil && !showChannels {
                 VStack {
                     avFloatingBar
-                        .padding(.top, 10)
-                        .padding(.horizontal, 16)
+                        .padding(.top, 8)
+                        .padding(.horizontal, 14)
                     Spacer()
                 }
+                .zIndex(20)
             }
 
             // Native IPTV Bottom Glass Sheet (Info / Picture / Audio Enhancement / Speed)
             if let tab = activeTab {
-                Color.black.opacity(0.32)
+                Color.black.opacity(0.36)
                     .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { activeTab = nil } }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { activeTab = nil }
+                    }
+                    .zIndex(30)
 
                 VStack {
                     Spacer(minLength: 0)
                     bottomDetailSheet(selected: tab)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+                .zIndex(31)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Native IPTV Right-side Floating Glass Channel Drawer
+            // Native IPTV Channel Drawer (adaptive for both Portrait & Landscape!)
             if showChannels {
-                Color.black.opacity(0.28)
+                Color.black.opacity(0.36)
                     .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { showChannels = false } }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { showChannels = false }
+                    }
+                    .zIndex(40)
 
                 GeometryReader { geo in
-                    HStack {
-                        Spacer(minLength: 0)
-                        ProChannelDrawer(
-                            currentId: req.item?.id,
-                            onPick: { item in
-                                if let r = store.jump(to: item) { switchTo(r) }
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { showChannels = false }
-                            },
-                            onClose: {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { showChannels = false }
-                            }
-                        )
-                        .frame(
-                            width: min(max(300, geo.size.width * 0.44), min(geo.size.width - 20, 440)),
-                            height: max(180, geo.size.height - 20)
-                        )
+                    let isLandscape = geo.size.width > geo.size.height
+                    if isLandscape {
+                        HStack {
+                            Spacer(minLength: 0)
+                            ProChannelDrawer(
+                                currentId: req.item?.id,
+                                onPick: { item in
+                                    if let r = store.jump(to: item) { switchTo(r) }
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { showChannels = false }
+                                },
+                                onClose: {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { showChannels = false }
+                                }
+                            )
+                            .frame(
+                                width: min(max(300, geo.size.width * 0.44), min(geo.size.width - 20, 440)),
+                                height: max(180, geo.size.height - 16)
+                            )
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                    } else {
+                        // Portrait: clean wide bottom sheet leaving video visible above!
+                        VStack(spacing: 0) {
+                            Spacer(minLength: max(160, geo.size.height * 0.28))
+                            ProChannelDrawer(
+                                currentId: req.item?.id,
+                                onPick: { item in
+                                    if let r = store.jump(to: item) { switchTo(r) }
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { showChannels = false }
+                                },
+                                onClose: {
+                                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { showChannels = false }
+                                }
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 8)
                     }
-                    .padding(10)
                 }
                 .environment(\.layoutDirection, .leftToRight)
+                .zIndex(41)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
         .tint(.white)
         .preferredColorScheme(.dark)
-        .statusBarHidden(true)
         .task(id: "\(req.id)|\(isAV)") {
             monitor.resetSampling()
+            bindNowPlaying()
             while !Task.isCancelled {
                 monitor.refreshSample()
+                syncNowPlayingState()
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
@@ -428,20 +565,86 @@ struct TVProPlayerScreen: View {
         }
         .onDisappear {
             sleepTask?.cancel()
+            if PlayerHub.shared.heldVC == nil {
+                ProNowPlayingBridge.shared.clear()
+            }
             if ProPlaybackPrefs.autoLandscape && UIDevice.current.userInterfaceIdiom == .phone {
                 requestOrientation(.portrait)
             }
         }
     }
 
+    private func bindNowPlaying() {
+        let subtitle = req.item?.group ?? (req.isLive ? proL("بث مباشر", "Live TV") : "TV Pro")
+        ProNowPlayingBridge.shared.bind(
+            title: req.title,
+            subtitle: subtitle,
+            isLive: req.isLive,
+            isPlaying: true,
+            canStep: store.canStep,
+            onPlay: { [weak monitor] in
+                monitor?.av?.player.play()
+                monitor?.vlc?.player.play()
+            },
+            onPause: { [weak monitor] in
+                monitor?.av?.player.pause()
+                monitor?.vlc?.player.pause()
+            },
+            onToggle: { [weak monitor] in
+                if let av = monitor?.av?.player {
+                    if av.timeControlStatus == .playing { av.pause() } else { av.play() }
+                } else {
+                    monitor?.vlc?.toggle()
+                }
+            },
+            onNext: store.canStep ? { zap(1) } : nil,
+            onPrev: store.canStep ? { zap(-1) } : nil
+        )
+    }
+
+    private func syncNowPlayingState() {
+        if let av = monitor.av?.player {
+            let playing = av.timeControlStatus == .playing
+            let dur = av.currentItem?.duration.seconds ?? 0
+            let elapsed = av.currentTime().seconds
+            ProNowPlayingBridge.shared.updateState(
+                isPlaying: playing,
+                duration: dur.isFinite ? dur : 0,
+                elapsed: elapsed.isFinite ? elapsed : 0
+            )
+        } else if let vlc = monitor.vlc {
+            let dur = Double(vlc.player.media?.length.value?.intValue ?? 0) / 1000
+            let elapsed = Double(vlc.player.time.value?.intValue ?? 0) / 1000
+            ProNowPlayingBridge.shared.updateState(
+                isPlaying: vlc.isPlaying,
+                duration: dur > 0 ? dur : 0,
+                elapsed: elapsed > 0 ? elapsed : 0
+            )
+        }
+    }
+
+    private func closePlayer() {
+        sleepTask?.cancel()
+        monitor.vlc?.player.stop()
+        if let p = monitor.av?.player, !PlayerHub.shared.isHolding(p) {
+            p.pause()
+        }
+        if PlayerHub.shared.heldVC == nil {
+            ProNowPlayingBridge.shared.clear()
+        }
+        store.nowPlaying = nil
+        dismiss()
+    }
+
     // MARK: - AVPlayer floating pill
 
     private var avFloatingBar: some View {
         HStack(spacing: 8) {
-            Button { dismiss() } label: {
+            Button { closePlayer() } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: 15, weight: .bold))
+                    .frame(width: 42, height: 42)
+                    .contentShape(Circle())
                     .tvProGlassCircle()
             }.buttonStyle(.plain).accessibilityLabel(t("Close"))
 
@@ -460,36 +663,39 @@ struct TVProPlayerScreen: View {
                         .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 4))
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 7)
+            .padding(.horizontal, 12).padding(.vertical, 8)
             .tvProGlassCapsule()
-            .frame(maxWidth: 260)
+            .frame(maxWidth: 230)
 
             HStack(spacing: 2) {
                 if req.isLive {
                     Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                             activeTab = nil
                             showChannels.toggle()
                         }
                     } label: {
                         Image(systemName: "list.bullet.rectangle")
-                            .font(.system(size: 14, weight: .semibold))
-                            .frame(width: 34, height: 34)
+                            .font(.system(size: 15, weight: .semibold))
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel(t("Channel list"))
                 }
 
                 Button { openDetail(.info) } label: {
                     Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 34, height: 34)
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                        .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(proL("خيارات التشغيل", "Playback options"))
 
                 if let item = req.item {
                     Button { store.toggleFavorite(item) } label: {
                         Image(systemName: store.isFavorite(item) ? "heart.fill" : "heart")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(store.isFavorite(item) ? Color(red: 1, green: 0.36, blue: 0.48) : .white)
-                            .frame(width: 34, height: 34)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
 
@@ -506,8 +712,9 @@ struct TVProPlayerScreen: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
-                        .frame(width: 34, height: 34)
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 38, height: 38)
+                        .contentShape(Rectangle())
                 }
             }
             .padding(.horizontal, 4)
@@ -521,7 +728,6 @@ struct TVProPlayerScreen: View {
 
     private func bottomDetailSheet(selected: ProDetailTab) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Pill selector row + Close X circle (exact Native IPTV photo-5 layout)
             HStack(spacing: 8) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -535,6 +741,7 @@ struct TVProPlayerScreen: View {
                                     .foregroundStyle(isSelected ? Color.black : Color.white)
                                     .padding(.horizontal, 16)
                                     .padding(.vertical, 9)
+                                    .contentShape(Capsule())
                                     .background {
                                         if isSelected {
                                             Capsule().fill(Color.white)
@@ -551,20 +758,19 @@ struct TVProPlayerScreen: View {
                 Spacer(minLength: 8)
 
                 Button {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { activeTab = nil }
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { activeTab = nil }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                         .tvProGlassCircle()
                 }
                 .buttonStyle(.plain)
             }
 
-            // Frosted glass content card
             VStack(alignment: .leading, spacing: 14) {
-                // Grabber bar
                 HStack {
                     Spacer()
                     Capsule().fill(Color.white.opacity(0.32)).frame(width: 38, height: 4)
@@ -587,11 +793,11 @@ struct TVProPlayerScreen: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 230)
+                .frame(maxHeight: 235)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 18)
             .padding(.top, 10)
-            .padding(.bottom, 18)
+            .padding(.bottom, 16)
             .tvProGlassPanel(26)
         }
         .foregroundStyle(.white)
@@ -623,7 +829,6 @@ struct TVProPlayerScreen: View {
                         }
                     }
 
-                    // Compact technical summary line (like Native IPTV photo-5)
                     let summaryParts: [String] = [
                         req.isLive ? nil : (monitor.durationText != "—" ? monitor.durationText : nil),
                         req.item?.year,
@@ -640,7 +845,7 @@ struct TVProPlayerScreen: View {
 
                     Text("\(proL("مشغّل الفيديو", "Video Player")): \(monitor.engineLabel) · \(monitor.resolutionText) · \(monitor.statusText)")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.70))
+                        .foregroundStyle(.white.opacity(0.72))
                 }
 
                 Spacer(minLength: 8)
@@ -655,6 +860,7 @@ struct TVProPlayerScreen: View {
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 10)
+                                .contentShape(Capsule())
                                 .tvProGlassCapsule()
                         }
                         .buttonStyle(.plain)
@@ -667,6 +873,7 @@ struct TVProPlayerScreen: View {
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
+                                .contentShape(Capsule())
                                 .tvProGlassCapsule()
                         }
                         .buttonStyle(.plain)
@@ -675,16 +882,14 @@ struct TVProPlayerScreen: View {
                     if !req.isLive && ProDownloads.supports(req.url) {
                         Button {
                             let request = req
-                            dismiss()
-                            Task {
-                                try? await Task.sleep(nanoseconds: 400_000_000)
-                                ProDownloads.shared.start(request)
-                            }
+                            ProDownloads.shared.start(request)
+                            activeTab = nil
                         } label: {
                             Label(proL("تنزيل", "Download"), systemImage: "arrow.down.circle")
                                 .font(.caption.weight(.semibold))
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
+                                .contentShape(Capsule())
                                 .tvProGlassCapsule()
                         }
                         .buttonStyle(.plain)
@@ -744,6 +949,7 @@ struct TVProPlayerScreen: View {
                     Label(proL("تدوير الشاشة", "Rotate Screen"), systemImage: "rotate.right")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 9)
+                        .contentShape(Capsule())
                         .tvProGlassCapsule()
                 }.buttonStyle(.plain)
 
@@ -755,6 +961,7 @@ struct TVProPlayerScreen: View {
                           systemImage: "arrow.triangle.2.circlepath")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, 14).padding(.vertical, 9)
+                        .contentShape(Capsule())
                         .tvProGlassCapsule()
                 }.buttonStyle(.plain)
             }
@@ -773,7 +980,6 @@ struct TVProPlayerScreen: View {
             }
 
             if !isAV {
-                // Real VLC audio & subtitle sync controls (Native IPTV "Sync")
                 HStack(spacing: 14) {
                     syncControl(
                         title: proL("مزامنة الصوت", "Audio Sync"),
@@ -833,7 +1039,7 @@ struct TVProPlayerScreen: View {
             } else {
                 Text(proL("اختر المسارات الصوتية والترجمة من أدوات Apple، أو بدّل إلى VLC لدعم تعزيز الصوت حتى 200% ومزامنة الصوت والترجمة.", "Use Apple player controls for tracks, or switch to VLC for 200% volume boost and audio/subtitle sync."))
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(.white.opacity(0.72))
             }
         }
     }
@@ -916,8 +1122,6 @@ struct TVProPlayerScreen: View {
         }
     }
 
-    // MARK: - Helpers
-
     private func openDetail(_ tab: ProDetailTab) {
         if let m = monitor.vlc {
             monitor.aspect = m.aspect
@@ -931,7 +1135,7 @@ struct TVProPlayerScreen: View {
             if p.rate > 0 { monitor.rate = p.rate }
         }
         screenBrightness = Double(UIScreen.main.brightness)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
             showChannels = false
             showQuickSettings = false
             activeTab = tab
@@ -974,7 +1178,7 @@ struct TVProPlayerScreen: View {
         let seconds = UInt64(sleepMinutes * 60)
         sleepTask = Task {
             try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
-            if !Task.isCancelled { await MainActor.run { dismiss() } }
+            if !Task.isCancelled { await MainActor.run { closePlayer() } }
         }
     }
 
@@ -990,7 +1194,7 @@ struct TVProPlayerScreen: View {
     }
 }
 
-// MARK: - Native IPTV-Style VLC Cinema Overlay View (photo-6.jpg & photo-7.jpg)
+// MARK: - Native IPTV-Style VLC Cinema Overlay View (Safe-Area Aware for Portrait & Landscape!)
 
 struct TVProVLCPlayerView: View {
     let req: PlayRequest
@@ -1018,7 +1222,7 @@ struct TVProVLCPlayerView: View {
     @State private var lastDragY: CGFloat = 0
     @State private var pausedSince: Date?
     @State private var liveDelaySeconds: Int = 0
-    @State private var quickSettingsSubmenu: Int = 0 // 0 root, 1 aspect, 2 sleep, 3 sync
+    @State private var quickSettingsSubmenu: Int = 0
 
     init(
         req: PlayRequest,
@@ -1073,31 +1277,35 @@ struct TVProVLCPlayerView: View {
 
     var body: some View {
         ZStack {
+            // 1. Full-bleed edge-to-edge video surface
             VLCSurface(model: model)
                 .ignoresSafeArea()
+                .zIndex(0)
 
-            // Interactive brightness/volume & tap zones
+            // 2. Full-screen tap/drag gesture zone (strictly behind controls)
             HStack(spacing: 0) {
                 gestureZone(left: true)
                 gestureZone(left: false)
             }
             .ignoresSafeArea()
+            .zIndex(1)
 
-            // Cinema scrims when controls are visible
+            // 3. Cinema scrims (non-interactive)
             if chromeVisible {
                 VStack(spacing: 0) {
-                    LinearGradient(colors: [Color.black.opacity(0.68), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 110)
+                    LinearGradient(colors: [Color.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 140)
                     Spacer()
-                    LinearGradient(colors: [.clear, Color.black.opacity(0.82)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 220)
+                    LinearGradient(colors: [.clear, Color.black.opacity(0.84)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 240)
                 }
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+                .zIndex(2)
                 .transition(.opacity)
             }
 
-            // Gesture HUD (brightness / volume / double-tap skip)
+            // 4. Gesture HUD
             if let h = hud {
                 VStack(spacing: 6) {
                     Image(systemName: h.icon).font(.title2.weight(.semibold))
@@ -1109,9 +1317,10 @@ struct TVProVLCPlayerView: View {
                 .padding(.horizontal, 22).padding(.vertical, 16)
                 .tvProGlassPanel(20)
                 .allowsHitTesting(false)
+                .zIndex(5)
             }
 
-            // Loading / error toast
+            // 5. Loading / error toast
             if !model.message.isEmpty {
                 HStack(spacing: 10) {
                     if !model.failed { ProgressView().tint(.white) }
@@ -1128,47 +1337,56 @@ struct TVProVLCPlayerView: View {
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .tvProGlassPanel(16)
                 .padding(.horizontal, 24)
+                .zIndex(6)
             }
 
-            // Main Native IPTV Chrome (LTR transport layout)
+            // 6. Safe-Area-Aware Interactive Chrome (Portrait & Landscape!)
             if chromeVisible {
-                VStack(spacing: 0) {
-                    topBar
-                    Spacer(minLength: 8)
-                    if model.message.isEmpty {
-                        centerTransport
+                GeometryReader { geo in
+                    let portrait = geo.size.height > geo.size.width
+                    VStack(spacing: 0) {
+                        topBar(portrait: portrait)
+                        Spacer(minLength: 8)
+                        if model.message.isEmpty {
+                            centerTransport
+                        }
+                        Spacer(minLength: 8)
+                        bottomCinemaControls(portrait: portrait)
                     }
-                    Spacer(minLength: 8)
-                    bottomCinemaControls
+                    .padding(.horizontal, portrait ? 14 : 20)
+                    .padding(.top, portrait ? 10 : 12)
+                    .padding(.bottom, portrait ? 12 : 14)
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 14)
                 .environment(\.layoutDirection, .leftToRight)
+                .zIndex(10)
                 .transition(.opacity)
             }
 
-            // Native IPTV Floating Settings Popover (photo-7.jpg)
+            // 7. Native IPTV Floating Settings Popover
             if showQuickSettings && chromeVisible {
                 Color.black.opacity(0.001)
                     .ignoresSafeArea()
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             showQuickSettings = false
                             quickSettingsSubmenu = 0
                         }
                     }
+                    .zIndex(15)
 
                 VStack {
                     Spacer()
                     HStack {
                         Spacer()
                         quickSettingsPopover
-                            .padding(.trailing, 20)
+                            .padding(.trailing, 16)
                             .padding(.bottom, 108)
                     }
                 }
                 .environment(\.layoutDirection, .leftToRight)
+                .zIndex(16)
                 .transition(.scale(scale: 0.94, anchor: .bottomTrailing).combined(with: .opacity))
             }
         }
@@ -1212,99 +1430,167 @@ struct TVProVLCPlayerView: View {
         }
     }
 
-    // MARK: - Top Bar (photo-6.jpg: Close + PiP/AirPlay capsule on left, Volume capsule on right)
+    // MARK: - Responsive Top Bar (Landscape & Portrait)
 
-    private var topBar: some View {
-        HStack(spacing: 10) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .tvProGlassCircle()
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(t("Close"))
-
-            // PiP (Apple Player handoff) + AirPlay + Channels capsule
-            HStack(spacing: 2) {
-                Button {
-                    scheduleHide()
-                    onSwitchToAV()
-                } label: {
-                    Image(systemName: "pip.enter")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(width: 42, height: 40)
+    @ViewBuilder
+    private func topBar(portrait: Bool) -> some View {
+        if portrait {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    closeButton
+                    actionCapsule(compact: true)
+                    Spacer(minLength: 4)
+                    rotateButton
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t("Apple player"))
+                // Full-width comfortable volume bar in portrait
+                HStack(spacing: 10) {
+                    Text("\(model.volume)%")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(model.volume > 100 ? Color(red: 0.38, green: 0.88, blue: 0.85) : .white)
+                        .frame(width: 42, alignment: .trailing)
 
-                ProAirPlayButton()
-                    .frame(width: 42, height: 40)
-                    .accessibilityLabel("AirPlay")
+                    Slider(
+                        value: Binding(
+                            get: { Double(model.volume) },
+                            set: { val in
+                                model.setVolume(Int(val.rounded()))
+                                monitor.volume = val / 100
+                                scheduleHide()
+                            }
+                        ),
+                        in: 0...200
+                    )
+                    .tint(.white)
 
-                if isLive {
-                    Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
-                            showQuickSettings = false
-                            activeTab = nil
-                            showChannels = true
-                        }
-                    } label: {
-                        Image(systemName: "list.bullet.rectangle")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 42, height: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(t("Channel list"))
+                    muteButton
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .tvProGlassCapsule()
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 4)
-            .tvProGlassCapsule()
-
-            Spacer(minLength: 10)
-
-            // Liquid Glass Volume Slider Capsule (photo-6.jpg top-right)
+        } else {
             HStack(spacing: 10) {
-                Text("\(model.volume)%")
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(model.volume > 100 ? Color(red: 0.38, green: 0.88, blue: 0.85) : .white)
-                    .frame(width: 40, alignment: .trailing)
+                closeButton
+                actionCapsule(compact: false)
+                rotateButton
+                Spacer(minLength: 10)
 
-                Slider(
-                    value: Binding(
-                        get: { Double(model.volume) },
-                        set: { val in
-                            model.setVolume(Int(val.rounded()))
-                            monitor.volume = val / 100
-                            scheduleHide()
-                        }
-                    ),
-                    in: 0...200
-                )
-                .tint(.white)
-                .frame(width: 110)
+                HStack(spacing: 10) {
+                    Text("\(model.volume)%")
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(model.volume > 100 ? Color(red: 0.38, green: 0.88, blue: 0.85) : .white)
+                        .frame(width: 42, alignment: .trailing)
 
-                Button {
-                    if model.volume > 0 { model.setVolume(0) } else { model.setVolume(100) }
-                    monitor.volume = Double(model.volume) / 100
-                    scheduleHide()
-                } label: {
-                    Image(systemName: model.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 24, height: 24)
+                    Slider(
+                        value: Binding(
+                            get: { Double(model.volume) },
+                            set: { val in
+                                model.setVolume(Int(val.rounded()))
+                                monitor.volume = val / 100
+                                scheduleHide()
+                            }
+                        ),
+                        in: 0...200
+                    )
+                    .tint(.white)
+                    .frame(width: 112)
+
+                    muteButton
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .tvProGlassCapsule()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .tvProGlassCapsule()
         }
     }
 
-    // MARK: - Center Transport (photo-6.jpg: -10s / Pause / +10s glass circles)
+    private var closeButton: some View {
+        Button { onClose() } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .tvProGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(t("Close"))
+    }
+
+    private var rotateButton: some View {
+        Button {
+            scheduleHide()
+            onRotate()
+        } label: {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .tvProGlassCircle()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(proL("تدوير الشاشة", "Rotate screen"))
+    }
+
+    private var muteButton: some View {
+        Button {
+            if model.volume > 0 { model.setVolume(0) } else { model.setVolume(100) }
+            monitor.volume = Double(model.volume) / 100
+            scheduleHide()
+        } label: {
+            Image(systemName: model.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func actionCapsule(compact: Bool) -> some View {
+        let w: CGFloat = compact ? 38 : 42
+        return HStack(spacing: 2) {
+            Button {
+                scheduleHide()
+                onSwitchToAV()
+            } label: {
+                Image(systemName: "pip.enter")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: w, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(t("Apple player"))
+
+            ProAirPlayButton()
+                .frame(width: w, height: 40)
+                .clipped()
+                .accessibilityLabel("AirPlay")
+
+            if isLive {
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                        showQuickSettings = false
+                        activeTab = nil
+                        showChannels = true
+                    }
+                } label: {
+                    Image(systemName: "list.bullet.rectangle")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: w, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t("Channel list"))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 4)
+        .tvProGlassCapsule()
+    }
+
+    // MARK: - Center Transport
 
     private var centerTransport: some View {
         HStack(spacing: 30) {
@@ -1318,6 +1604,7 @@ struct TVProVLCPlayerView: View {
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 56, height: 56)
+                        .contentShape(Circle())
                         .tvProGlassCircle()
                 }
                 .buttonStyle(.plain)
@@ -1329,7 +1616,8 @@ struct TVProVLCPlayerView: View {
                     Image(systemName: "backward.end.fill")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 54, height: 54)
+                        .frame(width: 56, height: 56)
+                        .contentShape(Circle())
                         .tvProGlassCircle()
                 }
                 .buttonStyle(.plain)
@@ -1343,7 +1631,8 @@ struct TVProVLCPlayerView: View {
                 Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 32, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 74, height: 74)
+                    .frame(width: 76, height: 76)
+                    .contentShape(Circle())
                     .tvProGlassCircle()
             }
             .buttonStyle(.plain)
@@ -1359,6 +1648,7 @@ struct TVProVLCPlayerView: View {
                         .font(.system(size: 22, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 56, height: 56)
+                        .contentShape(Circle())
                         .tvProGlassCircle()
                 }
                 .buttonStyle(.plain)
@@ -1370,7 +1660,8 @@ struct TVProVLCPlayerView: View {
                     Image(systemName: "forward.end.fill")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
-                        .frame(width: 54, height: 54)
+                        .frame(width: 56, height: 56)
+                        .contentShape(Circle())
                         .tvProGlassCircle()
                 }
                 .buttonStyle(.plain)
@@ -1379,39 +1670,41 @@ struct TVProVLCPlayerView: View {
         }
     }
 
-    // MARK: - Bottom Cinema Controls (photo-6.jpg & photo-7.jpg)
+    // MARK: - Bottom Cinema Controls
 
-    private var bottomCinemaControls: some View {
+    private func bottomCinemaControls(portrait: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Row 1: Title + Live Badges on Left, Quick Capsule on Right
-            HStack(alignment: .bottom, spacing: 12) {
-                HStack(spacing: 8) {
+            // Row 1: Title + Live Badges + Quick Action Capsule
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(req.title)
-                        .font(.title3.weight(.bold))
+                        .font(portrait ? .headline.weight(.bold) : .title3.weight(.bold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .shadow(color: .black.opacity(0.6), radius: 4, y: 1)
 
-                    if let q = ProChannelMonogram.qualityBadge(for: monitor.videoSize, fallback: req.item) {
-                        badgeChip(q)
-                    }
-                    if monitor.sampledFPSNumber > 0 {
-                        badgeChip("\(monitor.sampledFPSNumber) FPS")
-                    }
-                    if req.item != nil {
-                        Button(action: onToggleFavorite) {
-                            Image(systemName: isFavorite ? "heart.fill" : "heart")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(isFavorite ? Color(red: 1, green: 0.36, blue: 0.48) : .white.opacity(0.85))
-                                .frame(width: 30, height: 30)
-                        }.buttonStyle(.plain)
+                    HStack(spacing: 6) {
+                        if let q = ProChannelMonogram.qualityBadge(for: monitor.videoSize, fallback: req.item) {
+                            badgeChip(q)
+                        }
+                        if monitor.sampledFPSNumber > 0 {
+                            badgeChip("\(monitor.sampledFPSNumber) FPS")
+                        }
+                        if req.item != nil {
+                            Button(action: onToggleFavorite) {
+                                Image(systemName: isFavorite ? "heart.fill" : "heart")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(isFavorite ? Color(red: 1, green: 0.36, blue: 0.48) : .white.opacity(0.85))
+                                    .frame(width: 28, height: 24)
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                Spacer(minLength: 8)
-
-                // Right glass action capsule (Settings ⚙️ · Audio tracks · Subtitles)
-                HStack(spacing: 4) {
+                // Right glass action capsule (Settings · Audio · Subtitles)
+                HStack(spacing: 2) {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) {
                             quickSettingsSubmenu = 0
@@ -1421,7 +1714,8 @@ struct TVProVLCPlayerView: View {
                     } label: {
                         Image(systemName: "gearshape")
                             .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 38)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(t("Settings"))
@@ -1444,7 +1738,8 @@ struct TVProVLCPlayerView: View {
                     } label: {
                         Image(systemName: "waveform")
                             .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 38)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(t("Audio"))
 
@@ -1466,16 +1761,17 @@ struct TVProVLCPlayerView: View {
                     } label: {
                         Image(systemName: "captions.bubble")
                             .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 40, height: 38)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel(t("Subtitles"))
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, 4)
                 .tvProGlassCapsule()
             }
 
-            // Row 2: Progress scrub bar (VOD) or Red Live Bar + Back to Live pill (Live TV)
+            // Row 2: Progress scrub bar (VOD) or Red Live Bar
             if model.seekable {
                 VStack(spacing: 4) {
                     Slider(
@@ -1497,7 +1793,6 @@ struct TVProVLCPlayerView: View {
                 }
             } else if isLive {
                 VStack(alignment: .leading, spacing: 8) {
-                    // Sleek red live bar like Native IPTV photo-7.jpg
                     GeometryReader { g in
                         ZStack(alignment: .leading) {
                             Capsule().fill(Color.white.opacity(0.22))
@@ -1525,6 +1820,7 @@ struct TVProVLCPlayerView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
+                            .contentShape(Capsule())
                             .tvProGlassCapsule()
                         }
                         .buttonStyle(.plain)
@@ -1547,7 +1843,7 @@ struct TVProVLCPlayerView: View {
                 }
             }
 
-            // Row 3: Direct Liquid Glass Pill Buttons (Info · Picture · Audio Enhancement · Speed / Channels)
+            // Row 3: Direct Liquid Glass Pill Buttons
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(isLive ? [ProDetailTab.info, .picture, .audio] : ProDetailTab.allCases) { tab in
@@ -1557,7 +1853,7 @@ struct TVProVLCPlayerView: View {
                             monitor.volume = Double(model.volume) / 100
                             monitor.audioDelayMs = model.audioDelayMs
                             monitor.subDelayMs = model.subDelayMs
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                                 showQuickSettings = false
                                 showChannels = false
                                 activeTab = tab
@@ -1568,6 +1864,7 @@ struct TVProVLCPlayerView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 9)
+                                .contentShape(Capsule())
                                 .tvProGlassCapsule()
                         }
                         .buttonStyle(.plain)
@@ -1575,7 +1872,7 @@ struct TVProVLCPlayerView: View {
 
                     if isLive {
                         Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                                 showQuickSettings = false
                                 activeTab = nil
                                 showChannels = true
@@ -1586,6 +1883,7 @@ struct TVProVLCPlayerView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 9)
+                                .contentShape(Capsule())
                                 .tvProGlassCapsule()
                         }
                         .buttonStyle(.plain)
@@ -1595,7 +1893,7 @@ struct TVProVLCPlayerView: View {
         }
     }
 
-    // MARK: - Native IPTV Floating Settings Popover (photo-7.jpg)
+    // MARK: - Floating Settings Popover
 
     private var quickSettingsPopover: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -1675,7 +1973,7 @@ struct TVProVLCPlayerView: View {
                 }
                 popoverRow(icon: "chart.bar.xaxis", title: proL("إحصائيات تقنية", "Technical stats"), chevron: false) {
                     showQuickSettings = false
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.88)) { activeTab = .info }
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { activeTab = .info }
                 }
                 Divider().overlay(Color.white.opacity(0.16)).padding(.vertical, 4)
                 popoverRow(icon: "arrow.triangle.2.circlepath", title: proL("المزامنة", "Sync"), chevron: true) {
@@ -1705,6 +2003,7 @@ struct TVProVLCPlayerView: View {
                 Spacer()
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -1739,8 +2038,6 @@ struct TVProVLCPlayerView: View {
             .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.white.opacity(0.24), lineWidth: 0.75))
     }
-
-    // MARK: - Gestures & timers
 
     private func gestureZone(left: Bool) -> some View {
         Color.black.opacity(0.001)
@@ -1799,7 +2096,7 @@ struct TVProVLCPlayerView: View {
     }
 }
 
-// MARK: - Native IPTV Right-Side Channel Drawer (photo-8.jpg)
+// MARK: - Native IPTV Channel Drawer
 
 struct ProChannelDrawer: View {
     @EnvironmentObject private var store: AppStore
@@ -1808,7 +2105,7 @@ struct ProChannelDrawer: View {
     let onClose: () -> Void
 
     @State private var query = ""
-    @State private var filter = 0 // 0 On Now (group), 1 Favourites, 2 Recents, 3 All
+    @State private var filter = 0
     @State private var results: [Item] = []
     @State private var limit = 120
     @State private var busy = true
@@ -1822,13 +2119,13 @@ struct ProChannelDrawer: View {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
                         .font(.system(size: 14, weight: .bold))
-                        .frame(width: 36, height: 36)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Circle())
                         .tvProGlassCircle()
                 }
                 .buttonStyle(.plain)
             }
 
-            // Glass search bar
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.65))
                 TextField(proL("ابحث عن قناة", "Search channels"), text: $query)
@@ -1843,7 +2140,6 @@ struct ProChannelDrawer: View {
             .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.15), lineWidth: 0.75))
 
-            // Pill tabs matching Native IPTV photo-8.jpg
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     drawerPill(0, title: proL("الآن", "On Now"), icon: nil)
@@ -1890,6 +2186,7 @@ struct ProChannelDrawer: View {
                                 }
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 8)
+                                .contentShape(Rectangle())
                                 .background(
                                     isCurrent ? Color.white.opacity(0.20) : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1968,13 +2265,14 @@ struct ProChannelDrawer: View {
             .foregroundStyle(active ? Color.black : Color.white)
             .padding(.horizontal, 13)
             .padding(.vertical, 8)
+            .contentShape(Capsule())
             .background(active ? Color.white : Color.white.opacity(0.14), in: Capsule())
         }
         .buttonStyle(.plain)
     }
 }
 
-// MARK: - Clean Native IPTV Channel Logo / Monogram Badge
+// MARK: - Clean Channel Logo / Monogram Badge
 
 struct ProChannelLogoBadge: View {
     let item: Item
@@ -2036,7 +2334,7 @@ struct ProChannelLogoBadge: View {
     }
 }
 
-// MARK: - Playback Settings & Offline Downloads
+// MARK: - Playback Settings
 
 struct ProPlaybackSettings: View {
     @AppStorage("pro.engine") private var engine = "auto"
@@ -2086,6 +2384,8 @@ struct ProPlaybackSettings: View {
     }
 }
 
+// MARK: - Real Progress-Tracked Offline Downloader (URLSessionDownloadDelegate)
+
 struct ProOfflineFile: Codable, Identifiable {
     let id: UUID
     let name: String
@@ -2093,13 +2393,71 @@ struct ProOfflineFile: Codable, Identifiable {
     let bytes: Int64
 }
 
+private final class ProDownloadDelegate: NSObject, URLSessionDownloadDelegate {
+    var onProgress: ((Int64, Int64) -> Void)?
+    var onFinished: ((Result<(URL, HTTPURLResponse?), Error>) -> Void)?
+    let targetDir: URL
+    let targetExt: String
+
+    init(targetDir: URL, targetExt: String) {
+        self.targetDir = targetDir
+        self.targetExt = targetExt
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        onProgress?(totalBytesWritten, totalBytesExpectedToWrite)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        let http = downloadTask.response as? HTTPURLResponse
+        if let http, !(200..<300).contains(http.statusCode) {
+            onFinished?(.failure(NSError(domain: "TVProDownload", code: http.statusCode,
+                                         userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])))
+            return
+        }
+        let mime = (http?.mimeType ?? "").lowercased()
+        if mime.hasPrefix("text/") || mime.contains("json") || mime.contains("html") {
+            onFinished?(.failure(URLError(.badServerResponse)))
+            return
+        }
+        do {
+            let ext = targetExt.isEmpty ? "mp4" : targetExt
+            let dest = targetDir.appendingPathComponent(UUID().uuidString + "." + ext)
+            try FileManager.default.moveItem(at: location, to: dest)
+            onFinished?(.success((dest, http)))
+        } catch {
+            onFinished?(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            onFinished?(.failure(error))
+        }
+    }
+}
+
 @MainActor final class ProDownloads: ObservableObject {
     static let shared = ProDownloads()
+
     @Published private(set) var files: [ProOfflineFile] = []
     @Published private(set) var pending: String?
+    @Published private(set) var downloadedBytes: Int64 = 0
+    @Published private(set) var expectedBytes: Int64 = 0
+    @Published private(set) var speedBytesPerSec: Double = 0
     @Published private(set) var error: String?
-    private var running: Task<Void, Never>?
+
+    private var activeTask: URLSessionDownloadTask?
+    private var activeSession: URLSession?
+    private var activeDelegate: ProDownloadDelegate?
+    private var startedAt: Date?
     private let folder: URL
+
+    var progressFraction: Double? {
+        guard expectedBytes > 0 else { return nil }
+        return min(1, max(0, Double(downloadedBytes) / Double(expectedBytes)))
+    }
 
     private init() {
         folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -2115,8 +2473,12 @@ struct ProOfflineFile: Codable, Identifiable {
     }
 
     static func supports(_ url: URL) -> Bool {
-        ["http", "https"].contains(url.scheme?.lowercased() ?? "") &&
-        ["mp4", "m4v", "mov", "mkv", "avi", "webm"].contains(url.pathExtension.lowercased())
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard scheme == "http" || scheme == "https" else { return false }
+        let ext = url.pathExtension.lowercased()
+        if ["mp4", "m4v", "mov", "mkv", "avi", "webm", "ts"].contains(ext) { return true }
+        let path = url.path.lowercased()
+        return path.contains("/movie/") || path.contains("/series/")
     }
 
     private func save() {
@@ -2127,36 +2489,102 @@ struct ProOfflineFile: Codable, Identifiable {
     }
 
     func start(_ request: PlayRequest) {
-        guard !request.isLive, Self.supports(request.url), running == nil else { return }
+        guard !request.isLive, Self.supports(request.url) else {
+            error = proL("هذا الرابط غير مدعوم للتنزيل المباشر.", "This stream does not support direct download.")
+            return
+        }
+        if activeTask != nil { cancel() }
+
         pending = request.title
+        downloadedBytes = 0
+        expectedBytes = 0
+        speedBytesPerSec = 0
         error = nil
-        running = Task {
-            defer { pending = nil; running = nil }
-            do {
-                let (temp, response) = try await URLSession.shared.download(from: request.url)
-                defer { try? FileManager.default.removeItem(at: temp) }
-                try Task.checkCancellation()
-                guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                      !(http.mimeType ?? "").hasPrefix("text/"),
-                      !(http.mimeType ?? "").contains("json") else { throw URLError(.badServerResponse) }
-                let id = UUID()
-                let name = id.uuidString + "." + request.url.pathExtension.lowercased()
-                let target = folder.appendingPathComponent(name)
-                let bytes = Int64((try temp.resourceValues(forKeys: [.fileSizeKey])).fileSize ?? 0)
-                guard bytes > 0 else { throw URLError(.zeroByteResource) }
-                try FileManager.default.moveItem(at: temp, to: target)
-                try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: target.path)
-                files.insert(ProOfflineFile(id: id, name: request.title, filename: name, bytes: bytes), at: 0)
-                save()
-            } catch {
-                if !Task.isCancelled {
-                    self.error = proL("تعذر تنزيل الفيديو. تحقق من الرابط والمساحة المتاحة.", "Download failed. Check the source and available storage.")
+        startedAt = Date()
+
+        let ext = request.url.pathExtension.lowercased()
+        let delegate = ProDownloadDelegate(targetDir: folder, targetExt: ext.isEmpty ? "mp4" : ext)
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 45
+        config.timeoutIntervalForResource = 60 * 60 * 6
+        config.waitsForConnectivity = true
+        config.httpAdditionalHeaders = [
+            "User-Agent": "VLC/3.0.18 LibVLC/3.0.18",
+            "Accept": "*/*"
+        ]
+
+        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+        var urlReq = URLRequest(url: request.url)
+        urlReq.setValue("VLC/3.0.18 LibVLC/3.0.18", forHTTPHeaderField: "User-Agent")
+
+        let title = request.title
+        var lastTick = Date.distantPast
+        delegate.onProgress = { [weak self] written, expected in
+            let now = Date()
+            guard now.timeIntervalSince(lastTick) >= 0.25 else { return }
+            lastTick = now
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.downloadedBytes = written
+                self.expectedBytes = expected
+                if let start = self.startedAt {
+                    let dt = max(0.2, now.timeIntervalSince(start))
+                    self.speedBytesPerSec = Double(written) / dt
                 }
             }
         }
+
+        delegate.onFinished = { [weak self] result in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.activeSession?.finishTasksAndInvalidate()
+                self.activeSession = nil
+                self.activeTask = nil
+                self.activeDelegate = nil
+                self.pending = nil
+                switch result {
+                case .success(let (dest, _)):
+                    let size = Int64((try? dest.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+                    if size <= 1024 {
+                        try? FileManager.default.removeItem(at: dest)
+                        self.error = proL("الملف المحمّل فارغ أو مرفوض من الخادم.", "Server returned an empty or rejected file.")
+                        return
+                    }
+                    try? FileManager.default.setAttributes(
+                        [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                        ofItemAtPath: dest.path
+                    )
+                    self.files.insert(
+                        ProOfflineFile(id: UUID(), name: title, filename: dest.lastPathComponent, bytes: size),
+                        at: 0
+                    )
+                    self.save()
+                case .failure(let err):
+                    if (err as NSError).code != NSURLErrorCancelled {
+                        self.error = proL("فشل التنزيل: ", "Download failed: ") + err.localizedDescription
+                    }
+                }
+            }
+        }
+
+        activeDelegate = delegate
+        activeSession = session
+        let task = session.downloadTask(with: urlReq)
+        activeTask = task
+        task.resume()
     }
 
-    func cancel() { running?.cancel() }
+    func cancel() {
+        activeTask?.cancel()
+        activeSession?.invalidateAndCancel()
+        activeTask = nil
+        activeSession = nil
+        activeDelegate = nil
+        pending = nil
+        downloadedBytes = 0
+        expectedBytes = 0
+        speedBytesPerSec = 0
+    }
 
     func remove(_ file: ProOfflineFile) {
         try? FileManager.default.removeItem(at: folder.appendingPathComponent(file.filename))
@@ -2178,13 +2606,50 @@ struct ProDownloadsView: View {
         List {
             if let name = library.pending {
                 Section(proL("التحميل الجاري", "Downloading")) {
-                    ProgressView(name)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(name).font(.headline).lineLimit(2)
+                            Spacer()
+                            if let frac = library.progressFraction {
+                                Text("\(Int((frac * 100).rounded()))%")
+                                    .font(.subheadline.monospacedDigit().bold())
+                            }
+                        }
+
+                        if let frac = library.progressFraction {
+                            ProgressView(value: frac)
+                        } else {
+                            ProgressView()
+                        }
+
+                        HStack {
+                            let doneStr = ByteCountFormatter.string(fromByteCount: library.downloadedBytes, countStyle: .file)
+                            if library.expectedBytes > 0 {
+                                let totalStr = ByteCountFormatter.string(fromByteCount: library.expectedBytes, countStyle: .file)
+                                Text("\(doneStr) / \(totalStr)")
+                            } else {
+                                Text(library.downloadedBytes > 0 ? doneStr : proL("جارٍ الاتصال بالخادم…", "Connecting to server…"))
+                            }
+                            Spacer()
+                            if library.speedBytesPerSec > 1024 {
+                                Text(ByteCountFormatter.string(fromByteCount: Int64(library.speedBytesPerSec), countStyle: .file) + "/s")
+                            }
+                        }
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+
                     Button(proL("إلغاء التحميل", "Cancel download"), role: .destructive) { library.cancel() }
                 }
             }
+
             if let error = library.error {
-                Text(error).foregroundStyle(.red)
+                Section {
+                    Text(error).font(.footnote).foregroundStyle(.red)
+                }
             }
+
             Section(proL("ملفات الجهاز", "On this device")) {
                 ForEach(library.files) { file in
                     Button {
@@ -2192,10 +2657,13 @@ struct ProDownloadsView: View {
                         store.lastRequest = req
                         offline = req
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Label(file.name, systemImage: "play.circle.fill")
-                            Text(ByteCountFormatter.string(fromByteCount: file.bytes, countStyle: .file))
-                                .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            Image(systemName: "play.circle.fill").font(.title2)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(file.name).font(.headline).lineLimit(2)
+                                Text(ByteCountFormatter.string(fromByteCount: file.bytes, countStyle: .file))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     .swipeActions {
@@ -2209,7 +2677,8 @@ struct ProDownloadsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Text(proL("تنزيل الملفات المباشرة المصرح بها فقط أثناء بقاء التطبيق نشطاً. البث المباشر وHLS غير مشمولين.", "Authorized direct files only while the app remains active. Live and HLS downloads are not supported."))
+
+            Text(proL("يدعم تنزيل ملفات الأفلام المباشرة (MP4/MKV) مع عرض التقدم الفعلي. البث المباشر وHLS غير مشمولين.", "Supports direct VOD file downloads (MP4/MKV) with live progress. Live streams and HLS are not supported."))
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .navigationTitle(proL("التنزيلات", "Downloads"))
