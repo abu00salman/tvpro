@@ -114,8 +114,16 @@ actor Gateway {
     }
 }
 @main struct TVProApp: App {
+    #if os(tvOS)
     @StateObject var library=Library()
-    var body: some Scene { WindowGroup { Home(library:library).preferredColorScheme(.dark).tint(Color(red:0.38,green:0.87,blue:0.86)) } }
+    #endif
+    var body: some Scene { WindowGroup {
+        #if os(iOS)
+        SiteExperience().preferredColorScheme(.dark)
+        #else
+        Home(library:library).preferredColorScheme(.dark).tint(Color(red:0.38,green:0.87,blue:0.86))
+        #endif
+    } }
 }
 struct Home: View {
     @ObservedObject var library:Library

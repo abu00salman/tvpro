@@ -7,8 +7,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: 5.0
-    MARKETING_VERSION: 0.1.0
-    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 0.2.0
+    CURRENT_PROJECT_VERSION: 2
     CODE_SIGNING_ALLOWED: NO
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: TV Pro
@@ -16,16 +16,23 @@ targets:
   TVPro:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - path: Sources
+        excludes: [Resources]
+      - path: Sources/Resources
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.tvpro.player
         TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
   TVProTV:
     type: application
     platform: tvOS
-    sources: [Sources]
+    sources:
+      - path: Sources
+        excludes: [Assets.xcassets, Resources, SiteExperience.swift]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.tvpro.player.tv

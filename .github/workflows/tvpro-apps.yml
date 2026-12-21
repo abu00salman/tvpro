@@ -76,6 +76,11 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry "../dist/$NAME.ipa" Payload
           unzip -t "../dist/$NAME.ipa"
+          if [ "$SDK" = iphoneos ]; then
+            test -f "$APP/NativeEnhancements.js"
+            test -f "$APP/Assets.car"
+            /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist" | grep -Fx AppIcon
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
@@ -92,7 +97,7 @@ jobs:
       - name: Test & assemble TV packages
         working-directory: TVPro-Apps
         run: |
-          node --test tests/catalog.test.js
+          node --test tests/catalog.test.js tests/native-web.test.js
           node --check tv/app.js
           python3 scripts/package-tv.py
           unzip -t dist/TVPro-Samsung-unsigned.wgt
