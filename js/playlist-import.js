@@ -177,5 +177,41 @@
     return {channels,movies,series,epgUrl};
   }
 
-  global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, truncate, resolveUrl, titleDedupKey };
+  function xtreamFromM3U(raw){
+    try{const u=new URL(raw),username=u.searchParams.get('username'),password=u.searchParams.get('password');
+      if(!/^https?:$/.test(u.protocol)||!/^\/get\.php$/i.test(u.pathname)||!username||!password)return null;
+      return {type:'xtream',server:u.origin,username,password};
+    }catch{return null;}
+  }
+  function m3uFromXtream(secret){
+    const u=new URL('/get.php',TvproXtream.serverOrigin(secret.server));
+    u.searchParams.set('username',secret.username);u.searchParams.set('password',secret.password);
+    u.searchParams.set('type','m3u_plus');u.searchParams.set('output','ts');return u.href;
+  }
+  function parsePlaylist(text,base){
+    const start=String(text).slice(0,8192);
+    if(!/#EXTM3U|#EXTINF/i.test(start)||/#EXT-X-(?:TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)/i.test(start))throw new Error('not-m3u');
+    const lib=parseM3U(text,base);
+    if(!lib.channels.length&&!lib.movies.length&&!lib.series.length)throw new Error('empty');
+    return lib;
+  }
+  async function importM3UUrl(url,onFallback=()=>{}){
+    try{return {type:'m3u-url',secretPlain:{type:'m3u-url',url},...parsePlaylist(await TvproGateway.fetchCatalog(url),url)};}
+    catch(error){
+      const secret=xtreamFromM3U(url);if(!secret||['source-not-allowed','provider-http-401','provider-http-403'].includes(error.message))throw error;
+      onFallback('xtream');
+      const lib=await fetchXtreamLibrary(secret);
+      if(!lib.channels.length&&!lib.movies.length&&!lib.series.length)throw error;
+      return {type:'xtream',secretPlain:secret,...lib};
+    }
+  }
+  async function importXtream(secret,onFallback=()=>{}){
+    try{const lib=await fetchXtreamLibrary(secret);if(!lib.channels.length&&!lib.movies.length&&!lib.series.length)throw new Error('empty');return {type:'xtream',secretPlain:secret,...lib};}
+    catch(error){
+      if(['source-not-allowed','provider-http-401','provider-http-403'].includes(error.message))throw error;
+      onFallback('m3u');const url=m3uFromXtream(secret);
+      return {type:'m3u-url',secretPlain:{type:'m3u-url',url},...parsePlaylist(await TvproGateway.fetchCatalog(url),url)};
+    }
+  }
+  global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, parsePlaylist, importM3UUrl, importXtream, xtreamFromM3U, truncate, resolveUrl, titleDedupKey };
 })(window);

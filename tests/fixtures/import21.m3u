@@ -1,0 +1,3 @@
+#EXTM3U
+#EXTINF:-1 group-title="Test",Synthetic test channel
+https://example.com/test.ts

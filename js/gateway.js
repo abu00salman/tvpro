@@ -23,7 +23,7 @@
   function clearAccess(){try{sessionStorage.removeItem(KEY);}catch{}try{localStorage.removeItem(DEVICE);}catch{}}
   async function post(path,body,code,signal){
     if(!code&&path!=='/session')throw new Error('gateway-access-required');
-    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),6000);
+    const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);
     const stop=()=>ctl.abort();if(signal?.aborted)stop();else signal?.addEventListener('abort',stop,{once:true});
     try{
       const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json',...(code?{'Authorization':'Bearer '+code}:{})},
@@ -82,7 +82,7 @@
   }
   // Import requests must cover the response body, not merely the first headers.
   // Never forward a subscription URL/credentials to the legacy public proxy.
-  async function fetchCatalog(raw,parse=x=>x,timeoutMs=90000){
+  async function fetchCatalog(raw,parse=x=>x,timeoutMs=120000){
     let src;try{src=new URL(raw);}catch{throw new Error('invalid-source');}
     if(!/^https?:$/.test(src.protocol)||src.username||src.password)throw new Error('invalid-source');
     const candidates=[null,...(src.protocol==='https:'?[src.href]:[])];
@@ -92,13 +92,13 @@
       try{
         const url=direct||await ticket(src.href,'catalog',ctl.signal);
         const r=await fetch(url,{signal:ctl.signal,cache:'no-store',referrerPolicy:'no-referrer'});
-        if(!r.ok){let detail;try{detail=(await r.json()).error;}catch{}throw new Error(detail==='body_too_large'?'catalog-too-large':detail==='source_not_allowed'?'source-not-allowed':'provider-http-'+r.status);}
+        if(!r.ok){let detail;try{detail=(await r.json()).error;}catch{}throw new Error(detail==='body_too_large'?'catalog-too-large':detail==='source_not_allowed'?'source-not-allowed':detail==='not_catalog'||detail==='not_media'?'invalid-catalog':detail==='upstream_timeout'?'catalog-timeout':detail==='ticket_expired'?'gateway-ticket-expired':detail==='rate_limited'||detail==='busy'?'gateway-busy':'provider-http-'+r.status);}
         const len=Number(r.headers.get('content-length'));if(len>64*1024*1024)throw new Error('catalog-too-large');
         const reader=r.body?.getReader();let text='',size=0;
         if(reader){const decoder=new TextDecoder();try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>64*1024*1024){await reader.cancel();throw new Error('catalog-too-large');}text+=decoder.decode(value,{stream:true});}text+=decoder.decode();}finally{reader.releaseLock();}}
         else{text=await r.text();if(text.length>64*1024*1024)throw new Error('catalog-too-large');}
         return parse(text);
-      }catch(e){const error=ctl.signal.aborted?new Error('catalog-timeout'):e;if(!direct||last.message==='gateway-access-required')last=error;
+      }catch(e){const error=ctl.signal.aborted?new Error('catalog-timeout'):e instanceof TypeError?new Error('catalog-network'):e;if(!direct||last.message==='gateway-access-required')last=error;
         if(['source-not-allowed','catalog-too-large','provider-http-401','provider-http-403','provider-http-404','gateway-access-required'].includes(error.message)&&!direct)throw error;
       }finally{clearTimeout(timer);}
     }

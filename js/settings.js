@@ -105,6 +105,7 @@
       try {
         const name = document.getElementById('plName').value.trim() || 'My playlist';
         let result, unavailable=0;
+        const fallback=kind=>statusBox(statusEl,'info',kind==='xtream'?tr('تعذرت قراءة القائمة؛ جارٍ تجربة بيانات Xtream من الرابط…','Playlist unavailable; trying Xtream details from the URL…'):tr('جارٍ تجربة قائمة M3U من المزود…','Trying provider M3U playlist…'));
         if (typeSel.value === 'xtream') {
           const secretPlain = {
             type: 'xtream',
@@ -113,9 +114,8 @@
             password: document.getElementById('xtPass').value,
           };
           if (!secretPlain.server || !secretPlain.username || !secretPlain.password) throw new Error('missing-fields');
-          const lib = await TvproPlaylistImport.fetchXtreamLibrary(secretPlain);unavailable=lib.unavailable||0;
-          if (!lib.channels.length && !lib.movies.length && !lib.series.length) throw new Error('empty');
-          result = await TvproStorage.createPlaylist({ type: 'xtream', name, secretPlain, ...lib });
+          const lib=await TvproPlaylistImport.importXtream(secretPlain,fallback);unavailable=lib.unavailable||0;
+          result=await TvproStorage.createPlaylist({name,...lib});
         } else {
           const fileMode=typeSel.value==='m3u-file';
           let url='',text;
@@ -124,12 +124,10 @@
           }else{
             url=document.getElementById('m3uUrl').value.trim();if(!url)throw new Error('missing-fields');
             if(!/^https?:\/\//i.test(url))url='http://'+url;
-            text=await TvproGateway.fetchCatalog(url);
           }
-          if (!/#EXTM3U|#EXTINF/i.test(text.slice(0, 4096))||/#EXT-X-(?:TARGETDURATION|STREAM-INF|MEDIA-SEQUENCE)/i.test(text.slice(0,4096))) throw new Error('not-m3u');
-          const lib = TvproPlaylistImport.parseM3U(text,url||undefined);
-          if (!lib.channels.length && !lib.movies.length && !lib.series.length) throw new Error('empty');
-          result = await TvproStorage.createPlaylist({ type: fileMode?'m3u-file':'m3u-url', name, secretPlain: fileMode?undefined:{ type: 'm3u-url', url }, ...lib });
+          const lib=fileMode?{type:'m3u-file',...TvproPlaylistImport.parsePlaylist(text)}:await TvproPlaylistImport.importM3UUrl(url,fallback);
+          unavailable=lib.unavailable||0;
+          result=await TvproStorage.createPlaylist({name,...lib});
         }
         statusBox(statusEl,'ok',tr('تمت إضافة الاشتراك: ','Subscription added: ')+fmtCounts(result.playlist.counts)+(unavailable?tr(' — بعض أقسام المزود لم تستجب.',' — Some provider categories did not respond.'):''));
         await renderPlaylists();
@@ -148,7 +146,12 @@
           'provider-http-401':tr('رفض المزود بيانات الاشتراك (401).','Provider rejected subscription credentials (401).'),
           'provider-http-403':tr('رفض المزود الاتصال (403). تحقق من المزود وصلاحية الاشتراك.','Provider denied access (403). Check the provider and subscription.'),
           'provider-http-404':tr('مسار الاشتراك غير موجود لدى المزود (404).','Subscription endpoint not found (404).'),
-          'invalid-catalog':tr('استجابة المزود ليست بيانات Xtream صالحة.','Provider did not return valid Xtream data.')
+          'catalog-network':tr('انقطع الاتصال أثناء تنزيل القائمة. حاول مجددًا.','Connection interrupted while downloading the playlist. Retry.'),
+          'gateway-busy':tr('بوابة التشغيل مشغولة مؤقتًا. حاول بعد قليل.','Gateway busy. Please retry shortly.'),
+          'gateway-ticket-expired':tr('انتهت جلسة الاتصال. أعد المحاولة.','Connection session expired. Retry.'),
+          'provider-http-502':tr('تعذر الاتصال بخادم المزود من الاستضافة (502).','Hosting could not reach provider (502).'),
+          'provider-http-504':tr('تأخر رد خادم المزود (504).','Provider timed out (504).'),
+          'invalid-catalog':tr('استجابة المزود ليست قائمة M3U أو بيانات Xtream صالحة.','Provider did not return a valid M3U or Xtream catalogue.')
         };
         const msg=messages[err?.message]||tr('تعذر الاستيراد. تحقق من اتصال المزود أو جرّب استيراد ملف M3U.','Import failed. Check the provider or try importing an M3U file.');
         statusBox(statusEl, 'error', msg);

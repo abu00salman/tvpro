@@ -4,7 +4,8 @@ import {lookup} from 'node:dns/promises';
 import {isIP} from 'node:net';
 import {randomBytes,createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {pipeline} from 'node:stream/promises';
-import {Transform} from 'node:stream';
+import {Readable} from 'node:stream';
+import {createGunzip,createInflate,createBrotliDecompress} from 'node:zlib';
 import {spawn,spawnSync} from 'node:child_process';
 
 const port = Number(process.env.PORT || 3000);
@@ -69,7 +70,7 @@ async function pinned(u) {
   if(!result.length||result.some(x=>!publicIPv4(x.address)))throw fault(400,'source_not_allowed');
   return result[0].address;
 }
-async function upstream(u,method,range,signal,hops=0) {
+async function upstream(u,method,range,signal,hops=0,catalog=false) {
   if(signal.aborted)throw fault(499,'cancelled');
   if(hops>4)throw fault(502,'too_many_redirects');
   const ip=await pinned(u);
@@ -77,14 +78,14 @@ async function upstream(u,method,range,signal,hops=0) {
     const transport=u.protocol==='https:'?https:http;
     const req=transport.request(u,{method,signal,agent:false,family:4,
       lookup:(_h,opts,cb)=>opts.all?cb(null,[{address:ip,family:4}]):cb(null,ip,4),
-      headers:{accept:'*/*','accept-encoding':'identity',...(range?{range}:{})}},resolve);
-    req.setTimeout(18000,()=>req.destroy(fault(504,'upstream_timeout')));
+      headers:{accept:'*/*','accept-encoding':catalog?'gzip, deflate, br':'identity',...(catalog?{'user-agent':'TVPro/1.4'}:{}),...(range?{range}:{})}},resolve);
+    req.setTimeout(catalog?45000:18000,()=>req.destroy(fault(504,'upstream_timeout')));
     req.once('error',reject);req.end();
   });
   if([301,302,303,307,308].includes(r.statusCode)){
     const loc=r.headers.location;r.destroy();
     if(!loc)throw fault(502,'invalid_redirect');
-    return upstream(sourceUrl(loc,u),method,range,signal,hops+1);
+    return upstream(sourceUrl(loc,u),method,range,signal,hops+1,catalog);
   }
   return {r,u};
 }
@@ -141,7 +142,7 @@ const server=http.createServer(async(req,res)=>{
   res.setHeader('Access-Control-Expose-Headers','Content-Length, Content-Range, Accept-Ranges, Content-Type');
   const json=(status,data)=>{if(res.headersSent){res.destroy();return;}res.writeHead(status,{'Content-Type':'application/json'});res.end(req.method==='HEAD'?undefined:JSON.stringify(data));};
   const ctl=new AbortController();res.on('close',()=>ctl.abort());
-  let release, upstreamResponse, child, convert=false;
+  let release, upstreamResponse, child, convert=false, catalogTimer;
   try {
     const url=new URL(req.url,'http://localhost');
     if(req.method==='OPTIONS'){
@@ -149,7 +150,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(204,{'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600'});return res.end();
     }
     if(['GET','HEAD'].includes(req.method)&&['/','/health','/status'].includes(url.pathname)){
-      const info={status:'ok',service:'tvpro',version:'1.4',revision:'public20',publicAccess:true,invites:configured,gatewayConfigured:true,transcode:ffmpeg};
+      const info={status:'ok',service:'tvpro',version:'1.4',revision:'import21',publicAccess:true,invites:configured,gatewayConfigured:true,transcode:ffmpeg};
       if(url.pathname==='/status')info.media=await mediaHealth();
       return json(200,info);
     }
@@ -202,14 +203,15 @@ const server=http.createServer(async(req,res)=>{
     const isPublic=t.session.startsWith('public.');
     if(isPublic){rateLimit('public-streams',1800);rateLimit('s:'+t.session,240);}
     release=take(t);
+    if(t.kind==='catalog')catalogTimer=setTimeout(()=>ctl.abort(),120000);
     const range=req.headers.range;
     if(range&&!/^bytes=(?:\d+-\d*|-\d+)$/.test(range))return json(416,{error:'invalid_range'});
-    const {r,u}=await upstream(sourceUrl(t.url),req.method,t.kind.startsWith('transcode')?undefined:range,ctl.signal);upstreamResponse=r;
+    const {r,u}=await upstream(sourceUrl(t.url),req.method,t.kind.startsWith('transcode')?undefined:range,ctl.signal,0,t.kind==='catalog');upstreamResponse=r;
     if(r.statusCode<200||r.statusCode>=300){r.destroy();return json(r.statusCode>=400&&r.statusCode<=599?r.statusCode:502,{error:'upstream_http',status:r.statusCode});}
     const type=String(r.headers['content-type']||'application/octet-stream').toLowerCase();
     if(/text\/html|application\/(?:javascript|xhtml)|image\/svg/.test(type)){r.destroy();return json(415,{error:'not_media'});}
     if(isPublic&&t.kind!=='catalog'&&!/^(?:video\/|audio\/|image\/(?!svg)|application\/(?:octet-stream|mp4|mpeg|[^;]*mpegurl)|binary\/octet-stream)/i.test(type)&&t.kind!=='hls'&&!/\.m3u8$/i.test(u.pathname)){r.destroy();return json(415,{error:'not_media'});}
-    if(r.headers['content-encoding']&&r.headers['content-encoding']!=='identity'){r.destroy();return json(502,{error:'unsupported_encoding'});}
+    if(t.kind!=='catalog'&&r.headers['content-encoding']&&r.headers['content-encoding']!=='identity'){r.destroy();return json(502,{error:'unsupported_encoding'});}
     if(t.kind.startsWith('transcode')){
       if(conversions>=1){r.destroy();return json(429,{error:'transcode_busy'});}
       if(req.method==='HEAD'){r.destroy();return res.writeHead(200,{'Content-Type':'video/mp2t'}).end();}
@@ -230,25 +232,38 @@ const server=http.createServer(async(req,res)=>{
       child.stdin.on('error',()=>{});r.pipe(child.stdin);await pipeline(child.stdout,res);return;
     }
     if(t.kind==='catalog'&&req.method==='GET'){
-      if(!/^(?:text\/|binary\/octet-stream|application\/(?:json|[^;]*mpegurl|octet-stream|force-download|x-download|x-m3u|x-ndjson|xml))/.test(type)){r.destroy();return json(415,{error:'not_catalog'});}
       const limit=64*1024*1024,len=Number(r.headers['content-length']);
+      const encoding=String(r.headers['content-encoding']||'identity').toLowerCase().trim();
       if(len>limit){r.destroy();return json(413,{error:'body_too_large'});}
-      let bytes=0, prefix=Buffer.alloc(0), checked=!isPublic;
-      const isXtream=/\/player_api\.php$/i.test(u.pathname)&&u.searchParams.has('username')&&u.searchParams.has('password');
-      const valid=buffer=>{const start=buffer.toString('utf8').replace(/^\uFEFF/,'').trimStart();return /^#EXT(?:M3U|INF)\b/i.test(start)||(isXtream&&/^[{\[]/.test(start));};
-      const guard=new Transform({
-        transform(chunk,_encoding,done){
-          bytes+=chunk.length;if(bytes>limit)return done(fault(413,'body_too_large'));
-          if(checked)return done(null,chunk);
-          prefix=Buffer.concat([prefix,chunk]);
-          if(valid(prefix)){checked=true;const out=prefix;prefix=Buffer.alloc(0);return done(null,out);}
-          if(prefix.length>=4096)return done(fault(415,'not_catalog'));
-          done();
-        },
-        flush(done){if(checked)return done();if(valid(prefix))return done(null,prefix);done(fault(415,'not_catalog'));}
-      });
-      res.writeHead(200,{'Content-Type':type,...(Number.isFinite(len)&&len>=0?{'Content-Length':len}:{})});
-      await pipeline(r,guard,res);return;
+      const decoder=encoding==='gzip'||encoding==='x-gzip'?createGunzip():encoding==='deflate'?createInflate():encoding==='br'?createBrotliDecompress():null;
+      if(encoding!=='identity'&&!decoder){r.destroy();return json(502,{error:'unsupported_encoding'});}
+      const decoded=decoder||r;
+      const decodeJob=decoder?pipeline(r,decoder).catch(err=>{decoder.destroy(err);}):null;
+      const original=sourceUrl(t.url);
+      const isXtream=[original,u].some(v=>/\/player_api\.php$/i.test(v.pathname)&&v.searchParams.has('username')&&v.searchParams.has('password'));
+      const signature=buffer=>{const start=buffer.toString('utf8').replace(/^\uFEFF/,'').trimStart();return /^#EXT(?:M3U|INF)\b/i.test(start)?'m3u':isXtream&&/^[{\[]/.test(start)?'json':null;};
+      let bytes=0,prefix=Buffer.alloc(0),format=null;
+      const iterator=decoded[Symbol.asyncIterator]();
+      const stop=()=>decoded.destroy();ctl.signal.addEventListener('abort',stop,{once:true});
+      try{
+        // Inspect the decoded prefix before committing HTTP 200. Return a useful JSON error instead of a broken connection.
+        while(prefix.length<8192&&!format){
+          const next=await iterator.next();if(next.done)break;
+          bytes+=next.value.length;if(bytes>limit)throw fault(413,'body_too_large');
+          prefix=Buffer.concat([prefix,next.value]);format=signature(prefix);
+        }
+        if(!format)return json(415,{error:'not_catalog'});
+        res.writeHead(200,{'Content-Type':format==='json'?'application/json; charset=utf-8':'application/x-mpegURL; charset=utf-8',
+          ...(encoding==='identity'&&Number.isFinite(len)&&len>=0?{'Content-Length':len}:{})});
+        await pipeline(Readable.from((async function*(){
+          yield prefix;
+          for(;;){const next=await iterator.next();if(next.done)break;bytes+=next.value.length;if(bytes>limit)throw fault(413,'body_too_large');yield next.value;}
+        })()),res);
+      }finally{
+        ctl.signal.removeEventListener('abort',stop);decoded.destroy();r.destroy();
+        await decodeJob;
+      }
+      return;
     }
     const manifest=t.kind==='hls'||/mpegurl/.test(type)||/\.m3u8$/i.test(u.pathname);
     if(manifest&&req.method==='GET'){
@@ -267,7 +282,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='HEAD'){r.destroy();return res.end();}
     await pipeline(r,res);
   }catch(e){if(!res.destroyed)json(e.status||502,{error:e.code&&e.status?e.code:'upstream_unavailable'});}
-  finally{upstreamResponse?.destroy();if(child&&!child.killed)child.kill('SIGKILL');if(convert)conversions--;release?.();}
+  finally{clearTimeout(catalogTimer);upstreamResponse?.destroy();if(child&&!child.killed)child.kill('SIGKILL');if(convert)conversions--;release?.();}
 });
 server.requestTimeout=15000;server.headersTimeout=10000;
 if(process.env.TVPRO_TEST!=='1')server.listen(port,'0.0.0.0',()=>console.log('TV Pro 1.4 listening on port '+port));
