@@ -35,3 +35,8 @@ A separate **TV Pro Samsung - Development signing** workflow follows the existin
 
 ## iOS/iPadOS 0.2.0
 The default mobile UI now uses the actual TV Pro website in a persistent, same-origin WKWebView rather than importing the entire expanded catalogue into SwiftUI. This reuses site artwork/categories, favorites, search and the site's native HLS/mpegts.js/HLS.js/Altare fallback. Navigation is restricted to the TV Pro HTTPS origin; external HTTPS links open separately. Existing iOS preview files are left untouched. A best-effort one-time prompt can recover Xtream login fields from recognizable old stream URLs (no automatic submit); previous native favorites are not migrated. New web data is stored in the app's WebKit container, separate from Safari. Recognizable M3U Xtream URLs use the structured API first, with ordinary M3U fallback. Device playback is not guaranteed; older iOS WebKit versions may not support MPEG-TS through MediaSource. tvOS remains the prior native preview, and Android/TV packages were not redesigned in this update.
+
+## iOS/iPadOS 0.3.0 (native)
+The iOS artifact is now built from the native RaM TV implementation, pinned and
+adapted in `apple/native/prepare.py`. The older 0.2 website wrapper is no longer
+the iOS build target in CI. See `apple/native/README.md` for details.

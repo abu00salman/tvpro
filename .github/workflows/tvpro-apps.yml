@@ -1,4 +1,4 @@
-name: TV Pro Apps - Preview builds
+name: TV Pro Apps - Native iOS and preview builds
 on:
   push:
     branches: ['apps/multiplatform']
@@ -38,6 +38,49 @@ jobs:
           name: TVPro-Android-preview
           path: TVPro-Apps/dist/TVPro-Android-preview.apk
           if-no-files-found: error
+  native_ios:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: abu00salman/ramtv
+          ref: 4de937660576ed41da67e6a7a6acde8fdfed6e1b
+          path: native-ramtv
+          persist-credentials: false
+      - name: Select Xcode 26 for native Liquid Glass
+        run: |
+          set -euo pipefail
+          XCODE=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort | tail -1)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE/Contents/Developer"; fi
+          xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 26([.]|$)'
+          xcrun --sdk iphoneos --show-sdk-version
+          brew install xcodegen
+      - name: Prepare independent native TV Pro
+        run: |
+          python3 TVPro-Apps/apple/native/prepare.py native-ramtv TVPro-Apps/apple/Sources/Assets.xcassets/AppIcon.appiconset
+      - name: Build native unsigned IPA
+        working-directory: native-ramtv
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          set -euo pipefail
+          bash build.sh
+          APP=build/Build/Products/Release-iphoneos/RaMtv.app
+          test -f "$APP/Assets.car"
+          otool -L "$APP/RaMtv"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" | grep -Fx app.tvpro.player
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist" | grep -Fx AppIcon
+          mkdir -p ../TVPro-Apps/dist
+          cp RaM-tv-unsigned.ipa ../TVPro-Apps/dist/TVPro-Native-iOS-iPadOS-Unsigned.ipa
+          unzip -t ../TVPro-Apps/dist/TVPro-Native-iOS-iPadOS-Unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVPro-Native-iOS-iPadOS-Unsigned
+          path: TVPro-Apps/dist/TVPro-Native-iOS-iPadOS-Unsigned.ipa
+          if-no-files-found: error
   apple:
     runs-on: macos-15
     timeout-minutes: 30
@@ -45,10 +88,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - scheme: TVPro
-            sdk: iphoneos
-            name: TVPro-iOS-iPadOS-Unsigned
-            product: TVPro
           - scheme: TVProTV
             sdk: appletvos
             name: TVPro-AppleTV-Unsigned
@@ -76,11 +115,6 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry "../dist/$NAME.ipa" Payload
           unzip -t "../dist/$NAME.ipa"
-          if [ "$SDK" = iphoneos ]; then
-            test -f "$APP/NativeEnhancements.js"
-            test -f "$APP/Assets.car"
-            /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist" | grep -Fx AppIcon
-          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
