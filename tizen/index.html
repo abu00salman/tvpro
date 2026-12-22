@@ -1,172 +1,133 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=1920, initial-scale=1.0">
-  <title>TV Pro — Samsung Smart TV</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-      background: radial-gradient(ellipse at 25% 15%, rgba(126, 236, 227, 0.14), transparent 55%), #070b14;
-      color: #f4f7fc;
-      font-family: "SF Arabic", "SamsungOne", "Noto Sans Arabic", system-ui, sans-serif;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .boot {
-      text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px;
-      padding: 40px; max-width: 720px;
-    }
-    .mark {
-      width: 92px; height: 92px; border-radius: 26px; position: relative;
-      background: linear-gradient(145deg, #a9faf1, #35b4bb);
-      box-shadow: 0 18px 50px rgba(74, 216, 206, 0.34);
-    }
-    .mark::after {
-      content: ""; position: absolute; inset: 24px 22px 24px 31px;
-      background: #072329; clip-path: polygon(0 0, 100% 50%, 0 100%);
-    }
-    h1 { margin: 0; font-size: 52px; font-weight: 850; direction: ltr; letter-spacing: -0.02em; }
-    p { margin: 0; font-size: 22px; color: #9eb0c9; line-height: 1.5; }
-    .spinner {
-      width: 44px; height: 44px; border-radius: 50%; margin-top: 10px;
-      border: 4px solid rgba(255, 255, 255, 0.16); border-top-color: #7eece3;
-      animation: spin 0.85s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .actions { display: none; gap: 16px; margin-top: 14px; }
-    .actions.visible { display: flex; }
-    .btn {
-      height: 58px; padding: 0 34px; border-radius: 16px; border: 2px solid rgba(174, 199, 233, 0.28);
-      background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 20px; font-weight: 800;
-      cursor: pointer; outline: none;
-    }
-    .btn.primary { background: #7eece3; color: #072329; border-color: transparent; }
-    .btn:focus, .btn.focused {
-      background: #ffffff; color: #071221; border-color: #ffffff;
-      box-shadow: 0 0 0 4px #7eece3, 0 16px 36px rgba(0, 0, 0, 0.6);
-      transform: scale(1.06);
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#070b14">
+  <title>TV Pro — Smart TV</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="tv.css?v=tv3">
 </head>
-<body>
-  <div class="boot">
-    <div class="mark" aria-hidden="true"></div>
-    <h1>TV Pro</h1>
-    <p id="status">Samsung Smart TV Cinema · جارٍ التحميل…</p>
-    <div id="spinner" class="spinner"></div>
-    <div id="actions" class="actions">
-      <button type="button" id="retryBtn" class="btn primary focused">إعادة المحاولة · Retry</button>
-      <button type="button" id="exitBtn" class="btn">خروج · Exit</button>
+<body class="tv-body">
+  <!-- Ambient cinema backdrop -->
+  <div id="tvAmbient" class="tv-ambient" aria-hidden="true">
+    <div id="tvAmbientImg" class="tv-ambient__img"></div>
+    <div class="tv-ambient__scrim"></div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="tvApp" class="tv-shell">
+    <!-- Collapsible Floating Glass Sidebar Rail -->
+    <aside id="tvRail" class="tv-rail" aria-label="التنقل الرئيسي" data-zone="rail">
+      <div class="tv-rail__brand">
+        <span class="tv-brand-mark" aria-hidden="true"></span>
+        <div class="tv-brand-copy">
+          <span class="tv-brand-name">TV Pro</span>
+          <span class="tv-brand-tag" id="tvPlatformBadge">SMART TV</span>
+        </div>
+      </div>
+
+      <nav class="tv-rail__nav" id="tvNavList">
+        <button type="button" class="tv-nav-item" data-nav="search" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.search">بحث</span>
+        </button>
+        <button type="button" class="tv-nav-item is-active" data-nav="home" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.home">الرئيسية</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="live" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><circle cx="12" cy="11.5" r="2.2" fill="currentColor" stroke="none"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.live">مباشر</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="dual" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M12 4.5v15"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.dual">قناتين معًا</span>
+          <span class="tv-nav-pill">2×</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="library" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 8.5h18M8.5 3.5v5M15.5 3.5v5"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.library">المكتبة</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="mylibrary" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5V5.5a1.5 1.5 0 0 1 1.5-1.5H9v16H5.5A1.5 1.5 0 0 1 4 19.5z"/><path d="M9 4h5v16H9z"/><path d="M14 5l5.5 1.2a1.5 1.5 0 0 1 1.1 1.8l-2 10.6a1.5 1.5 0 0 1-1.8 1.1L14 19"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.mylibrary">مكتبتي</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="guide" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9.5h18M8 2.5v3.5M16 2.5v3.5"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.guide">دليل البرامج</span>
+        </button>
+      </nav>
+
+      <div class="tv-rail__foot">
+        <button type="button" class="tv-nav-item" data-nav="settings" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.settings">الإعدادات</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <div class="tv-stage" data-zone="main">
+      <!-- Top Bar with Quick Theme / Language / Refresh / Settings Controls -->
+      <header class="tv-statusbar">
+        <div class="tv-statusbar__left">
+          <h1 id="tvViewTitle" class="tv-view-title">الرئيسية</h1>
+          <span id="tvSourcePill" class="tv-source-pill"></span>
+        </div>
+        <div class="tv-statusbar__right">
+          <button type="button" class="tv-top-icon" id="tvQuickTheme" data-focusable="true" aria-label="تبديل وضع الليل والنهار" title="وضع الليل / النهار">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+          <button type="button" class="tv-top-icon tv-top-icon--text" id="tvQuickLang" data-focusable="true" aria-label="تبديل اللغة" title="العربية / English">EN</button>
+          <button type="button" class="tv-top-icon" id="tvQuickRefresh" data-focusable="true" aria-label="تحديث الاشتراك" title="تحديث">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
+          <button type="button" class="tv-top-icon" id="tvQuickSettings" data-focusable="true" aria-label="الإعدادات" title="الإعدادات">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <div id="tvClock" class="tv-clock" dir="ltr">00:00</div>
+        </div>
+      </header>
+
+      <!-- Dynamic View Container -->
+      <main id="tvMain" class="tv-main" tabindex="-1"></main>
+
+      <!-- Subtle Remote Control Legend Bar -->
+      <footer id="tvHints" class="tv-hints" aria-hidden="true"></footer>
     </div>
   </div>
 
-  <script>
-    (function () {
-      'use strict';
-      var TARGET = 'https://tv-pro.app/tv/?platform=tizen';
+  <!-- Overlays & Player Layer -->
+  <div id="tvDetailOverlay" class="tv-overlay" hidden data-zone="overlay"></div>
+  <div id="tvPickerOverlay" class="tv-overlay tv-overlay--picker" hidden data-zone="picker"></div>
+  <div id="tvKeyboardModal" class="tv-overlay tv-overlay--kbd" hidden data-zone="kbd"></div>
+  <div id="tvPlayerLayer" class="tv-player-layer" hidden data-zone="player"></div>
+  <div id="tvExitModal" class="tv-overlay tv-overlay--exit" hidden data-zone="exit"></div>
+  <div id="tvDigitOSD" class="tv-digit-osd" hidden dir="ltr"></div>
+  <div id="tvToast" class="tv-toast" hidden role="status" aria-live="polite"></div>
 
-      function exitTizen() {
-        try {
-          if (typeof tizen !== 'undefined' && tizen.application) {
-            tizen.application.getCurrentApplication().exit();
-          }
-        } catch (_) {}
-      }
+  <!-- Tizen / Old Chromium Polyfills (must load first) -->
+  <script src="tv-polyfills.js?v=tv3"></script>
 
-      // If user navigated back here from TV Pro Exit dialog, exit the Tizen app cleanly.
-      if (sessionStorage.getItem('tvpro_tizen_launched') === '1') {
-        sessionStorage.removeItem('tvpro_tizen_launched');
-        exitTizen();
-        return;
-      }
+  <!-- Core TV Pro Shared Engines + 100% LOCAL Vendor Players (zero external CDN) -->
+  <script src="js/i18n.js?v=tv3"></script>
+  <script src="js/storage.js?v=tv3"></script>
+  <script src="js/gateway.js?v=tv3"></script>
+  <script src="js/demo.js?v=tv3"></script>
+  <script src="js/vendor/hls.min.js?v=tv3"></script>
+  <script src="js/vendor/mpegts.min.js?v=tv3"></script>
+  <script src="js/tmdb.js?v=tv3"></script>
+  <script src="js/stream-engine.js?v=tv3"></script>
+  <script src="js/xtream.js?v=tv3"></script>
+  <script src="js/catalog.js?v=tv3"></script>
+  <script src="js/playlist-import.js?v=tv3"></script>
 
-      // Register Samsung Smart TV remote keys (media, channels, color keys, digits)
-      var REMOTE_KEYS = [
-        'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop',
-        'MediaRewind', 'MediaFastForward', 'ChannelUp', 'ChannelDown',
-        'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
-        'Info', 'Search', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'
-      ];
-      try {
-        if (typeof tizen !== 'undefined' && tizen.tvinputdevice) {
-          if (typeof tizen.tvinputdevice.registerKeyBatch === 'function') {
-            tizen.tvinputdevice.registerKeyBatch(REMOTE_KEYS);
-          } else {
-            REMOTE_KEYS.forEach(function (k) {
-              try { tizen.tvinputdevice.registerKey(k); } catch (_) {}
-            });
-          }
-        }
-      } catch (_) {}
-
-      document.addEventListener('tizenhwkey', function (e) {
-        if (e.keyName === 'back') exitTizen();
-      });
-
-      var retryBtn = document.getElementById('retryBtn');
-      var exitBtn = document.getElementById('exitBtn');
-      var statusEl = document.getElementById('status');
-      var spinnerEl = document.getElementById('spinner');
-      var actionsEl = document.getElementById('actions');
-      var activeIdx = 0;
-      var btns = [retryBtn, exitBtn];
-
-      function syncFocus() {
-        btns.forEach(function (b, i) { b.classList.toggle('focused', i === activeIdx); });
-        try { btns[activeIdx].focus(); } catch (_) {}
-      }
-
-      function showOffline() {
-        spinnerEl.style.display = 'none';
-        actionsEl.classList.add('visible');
-        statusEl.textContent = 'تعذّر الاتصال بالإنترنت — تحقق من شبكة التلفاز ثم اضغط إعادة المحاولة';
-        activeIdx = 0;
-        syncFocus();
-      }
-
-      function launch() {
-        spinnerEl.style.display = 'block';
-        actionsEl.classList.remove('visible');
-        statusEl.textContent = 'Samsung Smart TV Cinema · جارٍ التشغيل…';
-        var settled = false;
-        var timer = setTimeout(function () {
-          if (!settled) showOffline();
-        }, 9000);
-
-        fetch('https://tv-pro.app/tv/index.html', { method: 'HEAD', cache: 'no-store' })
-          .then(function () {
-            settled = true;
-            clearTimeout(timer);
-            sessionStorage.setItem('tvpro_tizen_launched', '1');
-            window.location.href = TARGET;
-          })
-          .catch(function () {
-            settled = true;
-            clearTimeout(timer);
-            // Attempt direct navigation once in case HEAD was blocked, otherwise offline UI
-            if (navigator.onLine !== false) {
-              sessionStorage.setItem('tvpro_tizen_launched', '1');
-              window.location.href = TARGET;
-            } else {
-              showOffline();
-            }
-          });
-      }
-
-      retryBtn.addEventListener('click', launch);
-      exitBtn.addEventListener('click', exitTizen);
-
-      document.addEventListener('keydown', function (e) {
-        var code = e.keyCode || e.which;
-        if (code === 10009 || code === 27) { exitTizen(); return; }
-        if (!actionsEl.classList.contains('visible')) return;
-        if (code === 37 || code === 39) { activeIdx = activeIdx === 0 ? 1 : 0; syncFocus(); }
-        else if (code === 13) { btns[activeIdx].click(); }
-      });
-
-      launch();
-    })();
-  </script>
+  <!-- Dedicated 10-Foot Smart TV Engine -->
+  <script src="tv-spatial.js?v=tv3"></script>
+  <script src="tv-keyboard.js?v=tv3"></script>
+  <script src="tv-player.js?v=tv3"></script>
+  <script src="tv-app.js?v=tv3"></script>
 </body>
 </html>

@@ -31,13 +31,17 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=TV Pro, OU=TV Pro TV, O=TV Pro, L=, ST=, C="
 fi
 
+# Ensure local self-contained TV assets are freshly synced before packaging
+bash "$SCRIPT_DIR/../scripts/sync-tv-bundles.sh"
+
 "$BT/aapt2" compile --dir "$SCRIPT_DIR/app/src/main/res" -o "$WORK/res.zip"
-sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="2" android:versionName="2.0.0" /' \
+sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="3" android:versionName="2.1.0" /' \
   "$SCRIPT_DIR/app/src/main/AndroidManifest.xml" > "$WORK/AndroidManifest.xml"
 
 "$BT/aapt2" link \
   -I "$AJAR" \
   --manifest "$WORK/AndroidManifest.xml" \
+  -A "$SCRIPT_DIR/app/src/main/assets" \
   --min-sdk-version 22 \
   --target-sdk-version 34 \
   --java "$WORK/gen" \

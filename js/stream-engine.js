@@ -12,14 +12,16 @@
     return live ? 'mpegts' : 'native';
   }
   function buildCandidates(raw, live, routeUrls, base) {
-    let source;
+    let source, baseUrl;
     try { source = new URL(raw, base); } catch (_) { return []; }
+    try { baseUrl = new URL(base); } catch (_) { baseUrl = null; }
     if (!/^https?:$/.test(source.protocol)) return [];
     const kind = classify(source.href, live);
-    const directAllowed = source.protocol === 'https:' || source.origin === new URL(base).origin;
+    const packaged = (baseUrl && (baseUrl.protocol === 'file:' || baseUrl.protocol === 'widget:')) || typeof global.tizen !== 'undefined' || !!global.TvProNative;
+    const directAllowed = packaged || source.protocol === 'https:' || (baseUrl && source.origin === baseUrl.origin);
     // Local media never leaves its origin. Ordinary HTTPS VOD uses the browser first to
     // support byte-range seeking; for live/HLS retain the working gateway-first order.
-    if (source.origin === new URL(base).origin) return [{ url:source.href, kind }];
+    if (baseUrl && baseUrl.origin !== 'null' && source.origin === baseUrl.origin) return [{ url:source.href, kind }];
     const routes=(routeUrls||[]).filter(Boolean).map(r=>typeof r==='string'?{url:r,kind}:{url:r.url,kind:r.kind||kind});
     return directAllowed?[{url:source.href,kind},...routes]:routes;
   }

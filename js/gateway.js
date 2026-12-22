@@ -61,13 +61,15 @@
     if(!/^\/stream\/[A-Za-z0-9_-]{32}$/.test(result.path))throw new Error('invalid-ticket');
     return API+result.path;
   }
+  const isPackagedTv=()=>((typeof location!=='undefined'&&(location.protocol==='file:'||location.protocol==='widget:'))||typeof global.tizen!=='undefined'||!!global.TvProNative);
   async function routesFor(raw,kind,signal){
+    if(isPackagedTv())return [];
     try{return [await ticket(raw,kind,signal)];}catch{return [];}
   }
   async function fetchWithFallback(raw,opts={},timeoutMs=15000){
     const src=new URL(raw,location.href), candidates=[];
-    if(src.protocol==='https:')candidates.push(src.href);
-    candidates.push(null);
+    if(isPackagedTv()||src.protocol==='https:')candidates.push(src.href);
+    if(!isPackagedTv())candidates.push(null);
     let last=new Error('gateway-access-required');
     for(const direct of candidates){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
@@ -85,7 +87,7 @@
   async function fetchCatalog(raw,parse=x=>x,timeoutMs=120000){
     let src;try{src=new URL(raw);}catch{throw new Error('invalid-source');}
     if(!/^https?:$/.test(src.protocol)||src.username||src.password)throw new Error('invalid-source');
-    const candidates=[null,...(src.protocol==='https:'?[src.href]:[])];
+    const candidates=isPackagedTv()?[src.href]:[null,...(src.protocol==='https:'?[src.href]:[])];
     let last=new Error('gateway-access-required');
     for(const direct of candidates){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
@@ -104,5 +106,5 @@
     }
     throw last;
   }
-  global.TvproGateway={API,hasAccess,activate,clearAccess,accessInfo,createInvite,redeemInvite,ticket,routesFor,fetchWithFallback,fetchCatalog};
+  global.TvproGateway={API,hasAccess,isPackagedTv,activate,clearAccess,accessInfo,createInvite,redeemInvite,ticket,routesFor,fetchWithFallback,fetchCatalog};
 })(window);

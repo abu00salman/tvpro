@@ -58,6 +58,11 @@ jobs:
           echo y | ./web-cli.bin --accept-license "$HOME/tizen-studio"
           echo "$HOME/tizen-studio/tools/ide/bin" >> "$GITHUB_PATH"
 
+      - name: Sync self-contained TV Pro bundle into tizen/
+        run: |
+          chmod +x scripts/sync-tv-bundles.sh
+          ./scripts/sync-tv-bundles.sh
+
       - name: Build and sign Samsung TV .wgt package
         env:
           REAL_AUTHOR_P12_BASE64: ${{ secrets.TIZEN_AUTHOR_P12_BASE64 }}

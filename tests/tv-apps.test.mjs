@@ -19,7 +19,7 @@ test('TV Pro Smart TV web assets exist and parse cleanly', () => {
   }
 });
 
-test('Samsung Tizen package config.xml & index.html include TV remote privileges and tv-pro.app/tv target', () => {
+test('Samsung Tizen package config.xml & bundled self-contained index.html include full TV Pro app and local players', () => {
   const cfg = fs.readFileSync(path.join(ROOT, 'tizen/config.xml'), 'utf8');
   assert.match(cfg, /<tizen:profile name="tv"\/>/);
   assert.match(cfg, /http:\/\/tizen\.org\/privilege\/internet/);
@@ -27,13 +27,15 @@ test('Samsung Tizen package config.xml & index.html include TV remote privileges
   assert.match(cfg, /<access origin="\*" subdomains="true"\/>/);
   assert.match(cfg, /hwkey-event="enable"/);
 
+  for (const rel of ['tizen/index.html', 'tizen/tv.css', 'tizen/tv-app.js', 'tizen/tv-player.js', 'tizen/tv-keyboard.js', 'tizen/tv-polyfills.js', 'tizen/js/vendor/hls.min.js', 'tizen/js/vendor/mpegts.min.js', 'tizen/icon.png']) {
+    assert.ok(fs.existsSync(path.join(ROOT, rel)), `missing bundled Tizen file ${rel}`);
+  }
   const html = fs.readFileSync(path.join(ROOT, 'tizen/index.html'), 'utf8');
-  assert.match(html, /https:\/\/tv-pro\.app\/tv\/\?platform=tizen/);
-  assert.match(html, /registerKeyBatch|registerKey/);
-  assert.match(html, /tizen\.application/);
+  assert.match(html, /js\/vendor\/hls\.min\.js/);
+  assert.doesNotMatch(html, /cdnjs\.cloudflare\.com/);
 });
 
-test('Android TV Leanback project manifest & MainActivity expose Leanback launcher, TV banner, and remote key bridge', () => {
+test('Android TV Leanback project bundles self-contained www assets and exposes Leanback launcher, TV banner, and remote bridge', () => {
   const manifest = fs.readFileSync(path.join(ROOT, 'android-tv/app/src/main/AndroidManifest.xml'), 'utf8');
   assert.match(manifest, /android\.intent\.category\.LEANBACK_LAUNCHER/);
   assert.match(manifest, /android:banner="@drawable\/tv_banner"/);
@@ -41,11 +43,14 @@ test('Android TV Leanback project manifest & MainActivity expose Leanback launch
   assert.match(manifest, /android\.hardware\.touchscreen/);
 
   const java = fs.readFileSync(path.join(ROOT, 'android-tv/app/src/main/java/app/tvpro/tv/MainActivity.java'), 'utf8');
-  assert.match(java, /https:\/\/tv-pro\.app\/tv\/\?platform=androidtv/);
+  assert.match(java, /file:\/\/\/android_asset\/www\/index\.html\?platform=androidtv/);
+  assert.match(java, /setAllowUniversalAccessFromFileURLs\(true\)/);
   assert.match(java, /KEYCODE_DPAD_CENTER/);
   assert.match(java, /KEYCODE_CHANNEL_UP/);
   assert.match(java, /TvProNative/);
 
+  assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/index.html')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/js/vendor/hls.min.js')));
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/res/drawable-xhdpi/tv_banner.png')));
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png')));
 });

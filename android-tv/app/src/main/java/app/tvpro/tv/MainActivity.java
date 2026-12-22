@@ -33,7 +33,7 @@ import android.widget.TextView;
  */
 public class MainActivity extends Activity {
 
-    private static final String TV_APP_URL = "https://tv-pro.app/tv/?platform=androidtv";
+    private static final String TV_APP_URL = "file:///android_asset/www/index.html?platform=androidtv";
 
     private FrameLayout rootLayout;
     private WebView webView;
@@ -72,7 +72,9 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " TVProAndroidTV/2.0");
+        settings.setAllowFileAccessFromFileURLs(true);
+        settings.setAllowUniversalAccessFromFileURLs(true);
+        settings.setUserAgentString(settings.getUserAgentString() + " TVProAndroidTV/2.1");
 
         webView.addJavascriptInterface(new TvProNativeBridge(), "TvProNative");
 

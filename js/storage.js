@@ -55,6 +55,8 @@
 
   async function decryptSecret(db, secret) {
     if (!secret) return undefined;
+    if (secret.plain && secret.payload) return secret.payload;
+    if (!global.crypto || !global.crypto.subtle) return undefined;
     const key = await storeGet(db, 'kv', 'vault:key');
     if (!key) return undefined;
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: secret.iv }, key, secret.data);
