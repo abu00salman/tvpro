@@ -2,15 +2,19 @@
 <widget xmlns="http://www.w3.org/ns/widgets"
         xmlns:tizen="http://tizen.org/ns/widgets"
         id="https://tv-pro.app/tizen"
-        version="1.0.0"
+        version="2.0.0"
         viewmodes="maximized">
     <tizen:application id="TVProAppTV.TVPro" package="TVProAppTV" required_version="4.0"/>
     <content src="index.html"/>
     <feature name="http://tizen.org/feature/screen.size.normal"/>
     <icon src="icon.png"/>
     <name>TV Pro</name>
+    <access origin="*" subdomains="true"/>
+    <tizen:allow-navigation>https://tv-pro.app/* https://*.tv-pro.app/* https://cdnjs.cloudflare.com/*</tizen:allow-navigation>
     <tizen:profile name="tv"/>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="true"/>
     <tizen:setting screen-orientation="landscape"
                    context-menu="disable"
                    background-support="disable"

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#070b14">
+  <title>TV Pro — Smart TV</title>
+  <link rel="icon" href="../icons/icon-192.png">
+  <link rel="stylesheet" href="tv.css?v=tv2">
+</head>
+<body class="tv-body">
+  <!-- Ambient cinema backdrop that softly mirrors the focused poster/channel -->
+  <div id="tvAmbient" class="tv-ambient" aria-hidden="true">
+    <div id="tvAmbientImg" class="tv-ambient__img"></div>
+    <div class="tv-ambient__scrim"></div>
+  </div>
+
+  <!-- App Shell -->
+  <div id="tvApp" class="tv-shell">
+    <!-- Collapsible Left/Right Cinema Rail -->
+    <aside id="tvRail" class="tv-rail" aria-label="التنقل الرئيسي" data-zone="rail">
+      <div class="tv-rail__brand">
+        <span class="tv-brand-mark" aria-hidden="true"></span>
+        <div class="tv-brand-copy">
+          <span class="tv-brand-name">TV Pro</span>
+          <span class="tv-brand-tag" id="tvPlatformBadge">SMART TV</span>
+        </div>
+      </div>
+
+      <nav class="tv-rail__nav" id="tvNavList">
+        <button type="button" class="tv-nav-item" data-nav="search" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.search">البحث</span>
+        </button>
+        <button type="button" class="tv-nav-item is-active" data-nav="home" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.home">الرئيسية</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="live" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="5" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><circle cx="12" cy="11.5" r="2.2" fill="currentColor" stroke="none"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.live">البث المباشر</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="dual" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="M12 4.5v15"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.dual">قناتين معًا</span>
+          <span class="tv-nav-pill">2×</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="movies" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M3 8.5h18M8.5 3.5v5M15.5 3.5v5"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.movies">الأفلام</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="series" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M8 2.5h8"/><path d="M10 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.series">المسلسلات</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="anime" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.5l2.6 6.7 6.9 2.3-6.9 2.3L12 20.5l-2.6-6.7-6.9-2.3 6.9-2.3z"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.anime">الأنمي</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="favorites" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.favorites">المفضلة</span>
+        </button>
+        <button type="button" class="tv-nav-item" data-nav="guide" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9.5h18M8 2.5v3.5M16 2.5v3.5"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.guide">دليل البرامج</span>
+        </button>
+      </nav>
+
+      <div class="tv-rail__foot">
+        <button type="button" class="tv-nav-item" data-nav="settings" data-focusable="true">
+          <span class="tv-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+          <span class="tv-nav-label" data-tv-i18n="nav.settings">الإعدادات والاشتراك</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Stage -->
+    <div class="tv-stage" data-zone="main">
+      <!-- Top Minimal Cinema Status Bar -->
+      <header class="tv-statusbar">
+        <div class="tv-statusbar__left">
+          <h1 id="tvViewTitle" class="tv-view-title">الرئيسية</h1>
+          <span id="tvSourcePill" class="tv-source-pill"></span>
+        </div>
+        <div class="tv-statusbar__right">
+          <div id="tvClock" class="tv-clock" dir="ltr">00:00</div>
+        </div>
+      </header>
+
+      <!-- Dynamic View Container -->
+      <main id="tvMain" class="tv-main" tabindex="-1"></main>
+
+      <!-- Subtle Remote Control Legend Bar -->
+      <footer id="tvHints" class="tv-hints" aria-hidden="true"></footer>
+    </div>
+  </div>
+
+  <!-- Fullscreen Detail Modal (Movies / Series / Anime) -->
+  <div id="tvDetailOverlay" class="tv-overlay" hidden data-zone="overlay"></div>
+
+  <!-- Channel Picker Drawer (for Dual View & Live Player quick switch) -->
+  <div id="tvPickerOverlay" class="tv-overlay tv-overlay--picker" hidden data-zone="picker"></div>
+
+  <!-- Built-in On-Screen Remote Keyboard Modal (for Settings URLs/Credentials) -->
+  <div id="tvKeyboardModal" class="tv-overlay tv-overlay--kbd" hidden data-zone="kbd"></div>
+
+  <!-- Fullscreen Single & Dual-Screen Cinema Player -->
+  <div id="tvPlayerLayer" class="tv-player-layer" hidden data-zone="player"></div>
+
+  <!-- Exit Confirmation Dialog -->
+  <div id="tvExitModal" class="tv-overlay tv-overlay--exit" hidden data-zone="exit"></div>
+
+  <!-- Numeric Channel Jump Indicator -->
+  <div id="tvDigitOSD" class="tv-digit-osd" hidden dir="ltr"></div>
+
+  <!-- Cinema Toast Notification -->
+  <div id="tvToast" class="tv-toast" hidden role="status" aria-live="polite"></div>
+
+  <!-- Core TV Pro Shared Engines (exact compatibility with tv-pro.app) -->
+  <script src="../js/i18n.js?v=tv2"></script>
+  <script src="../js/storage.js?v=tv2"></script>
+  <script src="../js/gateway.js?v=tv2"></script>
+  <script src="../js/demo.js?v=tv2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js"></script>
+  <script src="../js/vendor/mpegts.min.js"></script>
+  <script src="../js/tmdb.js?v=tv2"></script>
+  <script src="../js/stream-engine.js?v=tv2"></script>
+  <script src="../js/xtream.js?v=tv2"></script>
+  <script src="../js/catalog.js?v=tv2"></script>
+  <script src="../js/playlist-import.js?v=tv2"></script>
+
+  <!-- Dedicated 10-Foot Smart TV Engine -->
+  <script src="tv-spatial.js?v=tv2"></script>
+  <script src="tv-keyboard.js?v=tv2"></script>
+  <script src="tv-player.js?v=tv2"></script>
+  <script src="tv-app.js?v=tv2"></script>
+</body>
+</html>

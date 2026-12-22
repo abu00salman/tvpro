@@ -1,29 +1,172 @@
 <!doctype html>
-<html>
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <title>TV Pro</title>
+  <meta name="viewport" content="width=1920, initial-scale=1.0">
+  <title>TV Pro — Samsung Smart TV</title>
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #0b0f14; overflow: hidden; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(ellipse at 25% 15%, rgba(126, 236, 227, 0.14), transparent 55%), #070b14;
+      color: #f4f7fc;
+      font-family: "SF Arabic", "SamsungOne", "Noto Sans Arabic", system-ui, sans-serif;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .boot {
+      text-align: center; display: flex; flex-direction: column; align-items: center; gap: 18px;
+      padding: 40px; max-width: 720px;
+    }
+    .mark {
+      width: 92px; height: 92px; border-radius: 26px; position: relative;
+      background: linear-gradient(145deg, #a9faf1, #35b4bb);
+      box-shadow: 0 18px 50px rgba(74, 216, 206, 0.34);
+    }
+    .mark::after {
+      content: ""; position: absolute; inset: 24px 22px 24px 31px;
+      background: #072329; clip-path: polygon(0 0, 100% 50%, 0 100%);
+    }
+    h1 { margin: 0; font-size: 52px; font-weight: 850; direction: ltr; letter-spacing: -0.02em; }
+    p { margin: 0; font-size: 22px; color: #9eb0c9; line-height: 1.5; }
+    .spinner {
+      width: 44px; height: 44px; border-radius: 50%; margin-top: 10px;
+      border: 4px solid rgba(255, 255, 255, 0.16); border-top-color: #7eece3;
+      animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .actions { display: none; gap: 16px; margin-top: 14px; }
+    .actions.visible { display: flex; }
+    .btn {
+      height: 58px; padding: 0 34px; border-radius: 16px; border: 2px solid rgba(174, 199, 233, 0.28);
+      background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 20px; font-weight: 800;
+      cursor: pointer; outline: none;
+    }
+    .btn.primary { background: #7eece3; color: #072329; border-color: transparent; }
+    .btn:focus, .btn.focused {
+      background: #ffffff; color: #071221; border-color: #ffffff;
+      box-shadow: 0 0 0 4px #7eece3, 0 16px 36px rgba(0, 0, 0, 0.6);
+      transform: scale(1.06);
+    }
   </style>
 </head>
 <body>
+  <div class="boot">
+    <div class="mark" aria-hidden="true"></div>
+    <h1>TV Pro</h1>
+    <p id="status">Samsung Smart TV Cinema · جارٍ التحميل…</p>
+    <div id="spinner" class="spinner"></div>
+    <div id="actions" class="actions">
+      <button type="button" id="retryBtn" class="btn primary focused">إعادة المحاولة · Retry</button>
+      <button type="button" id="exitBtn" class="btn">خروج · Exit</button>
+    </div>
+  </div>
+
   <script>
-    // Samsung Tizen TV remote: Return key exits the app instead of doing nothing.
-    document.addEventListener('tizenhwkey', function (e) {
-      if (e.keyName === 'back') {
+    (function () {
+      'use strict';
+      var TARGET = 'https://tv-pro.app/tv/?platform=tizen';
+
+      function exitTizen() {
         try {
           if (typeof tizen !== 'undefined' && tizen.application) {
             tizen.application.getCurrentApplication().exit();
           }
-        } catch (err) {
-          // ignore if not running on a real Tizen device
-        }
+        } catch (_) {}
       }
-    });
 
-    // This app is a thin shell: it always sends the TV straight to the live site.
-    window.location.replace('https://tv-pro.app');
+      // If user navigated back here from TV Pro Exit dialog, exit the Tizen app cleanly.
+      if (sessionStorage.getItem('tvpro_tizen_launched') === '1') {
+        sessionStorage.removeItem('tvpro_tizen_launched');
+        exitTizen();
+        return;
+      }
+
+      // Register Samsung Smart TV remote keys (media, channels, color keys, digits)
+      var REMOTE_KEYS = [
+        'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop',
+        'MediaRewind', 'MediaFastForward', 'ChannelUp', 'ChannelDown',
+        'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
+        'Info', 'Search', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'
+      ];
+      try {
+        if (typeof tizen !== 'undefined' && tizen.tvinputdevice) {
+          if (typeof tizen.tvinputdevice.registerKeyBatch === 'function') {
+            tizen.tvinputdevice.registerKeyBatch(REMOTE_KEYS);
+          } else {
+            REMOTE_KEYS.forEach(function (k) {
+              try { tizen.tvinputdevice.registerKey(k); } catch (_) {}
+            });
+          }
+        }
+      } catch (_) {}
+
+      document.addEventListener('tizenhwkey', function (e) {
+        if (e.keyName === 'back') exitTizen();
+      });
+
+      var retryBtn = document.getElementById('retryBtn');
+      var exitBtn = document.getElementById('exitBtn');
+      var statusEl = document.getElementById('status');
+      var spinnerEl = document.getElementById('spinner');
+      var actionsEl = document.getElementById('actions');
+      var activeIdx = 0;
+      var btns = [retryBtn, exitBtn];
+
+      function syncFocus() {
+        btns.forEach(function (b, i) { b.classList.toggle('focused', i === activeIdx); });
+        try { btns[activeIdx].focus(); } catch (_) {}
+      }
+
+      function showOffline() {
+        spinnerEl.style.display = 'none';
+        actionsEl.classList.add('visible');
+        statusEl.textContent = 'تعذّر الاتصال بالإنترنت — تحقق من شبكة التلفاز ثم اضغط إعادة المحاولة';
+        activeIdx = 0;
+        syncFocus();
+      }
+
+      function launch() {
+        spinnerEl.style.display = 'block';
+        actionsEl.classList.remove('visible');
+        statusEl.textContent = 'Samsung Smart TV Cinema · جارٍ التشغيل…';
+        var settled = false;
+        var timer = setTimeout(function () {
+          if (!settled) showOffline();
+        }, 9000);
+
+        fetch('https://tv-pro.app/tv/index.html', { method: 'HEAD', cache: 'no-store' })
+          .then(function () {
+            settled = true;
+            clearTimeout(timer);
+            sessionStorage.setItem('tvpro_tizen_launched', '1');
+            window.location.href = TARGET;
+          })
+          .catch(function () {
+            settled = true;
+            clearTimeout(timer);
+            // Attempt direct navigation once in case HEAD was blocked, otherwise offline UI
+            if (navigator.onLine !== false) {
+              sessionStorage.setItem('tvpro_tizen_launched', '1');
+              window.location.href = TARGET;
+            } else {
+              showOffline();
+            }
+          });
+      }
+
+      retryBtn.addEventListener('click', launch);
+      exitBtn.addEventListener('click', exitTizen);
+
+      document.addEventListener('keydown', function (e) {
+        var code = e.keyCode || e.which;
+        if (code === 10009 || code === 27) { exitTizen(); return; }
+        if (!actionsEl.classList.contains('visible')) return;
+        if (code === 37 || code === 39) { activeIdx = activeIdx === 0 ? 1 : 0; syncFocus(); }
+        else if (code === 13) { btns[activeIdx].click(); }
+      });
+
+      launch();
+    })();
   </script>
 </body>
 </html>

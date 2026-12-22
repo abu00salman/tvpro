@@ -1,0 +1,153 @@
+name: Build & release TV Pro Smart TV apps (Android TV APK & Samsung Tizen WGT)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. tv-v2.0.0)'
+        required: true
+        default: 'tv-v2.0.0'
+  push:
+    tags:
+      - 'tv-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-tv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build signed Android TV release APK
+        working-directory: android-tv
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'tvpro-release' }}
+          RELEASE_KEY_ALIAS: tvpro
+          RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'tvpro-release' }}
+        run: |
+          chmod +x build-apk.sh
+          ./build-apk.sh
+
+      - name: Upload Android TV artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TV-Pro-android-tv
+          path: android-tv/out/TV-Pro-android-tv.apk
+          if-no-files-found: error
+
+  build-samsung-tizen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tizen Studio CLI (web CLI + certificate tools)
+        run: |
+          set -euxo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnome-keyring dbus-x11
+          TIZEN_STUDIO_VERSION=5.5
+          curl -fsSL -o web-cli.bin "http://download.tizen.org/sdk/Installer/tizen-studio_${TIZEN_STUDIO_VERSION}/web-cli_Tizen_Studio_${TIZEN_STUDIO_VERSION}_ubuntu-64.bin"
+          chmod +x web-cli.bin
+          echo y | ./web-cli.bin --accept-license "$HOME/tizen-studio"
+          echo "$HOME/tizen-studio/tools/ide/bin" >> "$GITHUB_PATH"
+
+      - name: Build and sign Samsung TV .wgt package
+        env:
+          REAL_AUTHOR_P12_BASE64: ${{ secrets.TIZEN_AUTHOR_P12_BASE64 }}
+          REAL_AUTHOR_P12_PASSWORD: ${{ secrets.TIZEN_AUTHOR_P12_PASSWORD }}
+        run: |
+          set -euxo pipefail
+          export PATH="$HOME/tizen-studio/tools/ide/bin:$PATH"
+          mkdir -p "$HOME/tizen-studio-data/keystore/author" out
+          DISTRIBUTOR_DIR="$HOME/tizen-studio/tools/certificate-generator/certificates/distributor"
+          if [ -f "$DISTRIBUTOR_DIR/tizen-distributor-signer-new.p12" ]; then
+            DISTRIBUTOR_P12="$DISTRIBUTOR_DIR/tizen-distributor-signer-new.p12"
+          else
+            DISTRIBUTOR_P12="$DISTRIBUTOR_DIR/tizen-distributor-signer.p12"
+          fi
+
+          if [ -n "$REAL_AUTHOR_P12_BASE64" ]; then
+            echo "$REAL_AUTHOR_P12_BASE64" | base64 -d > "$HOME/tizen-studio-data/keystore/author/tvpro-author.p12"
+            PASS="$REAL_AUTHOR_P12_PASSWORD"
+          else
+            PASS="tvpro-tizen"
+            openssl genrsa -out /tmp/tvpro-author.key 2048
+            openssl req -new -x509 -key /tmp/tvpro-author.key -out /tmp/tvpro-author.crt -days 10000 \
+              -subj "/C=US/ST=CA/L=San Francisco/O=TV Pro/CN=TV Pro"
+            openssl pkcs12 -export -legacy \
+              -in /tmp/tvpro-author.crt -inkey /tmp/tvpro-author.key \
+              -out "$HOME/tizen-studio-data/keystore/author/tvpro-author.p12" \
+              -name TVPro -passout "pass:$PASS"
+          fi
+
+          dbus-run-session -- bash -euxo pipefail -c '
+            eval "$(printf "\n" | gnome-keyring-daemon --unlock --daemonize --components=secrets,pkcs11,ssh)"
+            export GNOME_KEYRING_CONTROL GNOME_KEYRING_PID SSH_AUTH_SOCK
+
+            tizen security-profiles add -n tvpro \
+              -a "'"$HOME"'/tizen-studio-data/keystore/author/tvpro-author.p12" -p "'"$PASS"'" \
+              -d "'"$DISTRIBUTOR_P12"'" -dp "tizenpkcs12passfordsigner"
+
+            tizen build-web -- "'"$GITHUB_WORKSPACE"'/tizen"
+            tizen package -t wgt -s tvpro -- "'"$GITHUB_WORKSPACE"'/tizen/.buildResult"
+          '
+          find "$GITHUB_WORKSPACE/tizen/.buildResult" -maxdepth 1 -name '*.wgt' -exec cp {} out/TV-Pro-samsung-tv.wgt \;
+          ls -lh out/TV-Pro-samsung-tv.wgt
+
+      - name: Upload Samsung TV artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TV-Pro-samsung-tv
+          path: out/TV-Pro-samsung-tv.wgt
+          if-no-files-found: error
+
+  publish-tv-release:
+    needs: [build-android-tv, build-samsung-tizen]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built TV packages
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Resolve release tag
+        id: rel
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: TV Pro Smart TV — Android TV (APK) · Samsung TV (WGT)
+          body: |
+            📺 **TV Pro Smart TV 2.0 — تطبيق متكامل لشاشات Android TV و Samsung Smart TV**
+
+            - واجهة سينمائية 10-Foot مخصصة للريموت والشاشات الكبيرة.
+            - بث مباشر ثلاثي الأعمدة (التصنيفات + القنوات + معاينة ودليل البرامج EPG) مع دعم أرقام الريموت `0-9`.
+            - **تشغيل قناتين معًا (Dual-Screen Multiview)** بتخطيطات 50/50 و 70/30 و PiP مع تبديل فوري للصوت بالريموت.
+            - أفلام ومسلسلات وأنمي مع المواسم والحلقات ومتابعة المشاهدة وزر الحلقة التالية.
+            - **لوحة مفاتيح مدمجة (عربي / إنجليزي / أرقام)** لبحث فوري وسهل جدًا بالريموت وإدخال اشتراكات Xtream و M3U مباشرة من الشاشة.
+
+            | المنصة / Platform | الملف / File |
+            |---|---|
+            | 📺 Android TV / Google TV / Fire TV | `TV-Pro-android-tv.apk` |
+            | 📺 Samsung Smart TV (Tizen Developer Mode) | `TV-Pro-samsung-tv.wgt` |
+
+            🌐 للتجربة المباشرة عبر المتصفح: https://tv-pro.app/tv/
+            ⬇️ صفحة التحميل وشرح التثبيت: https://tv-pro.app/tv-apps.html
+          files: |
+            artifacts/TV-Pro-android-tv/TV-Pro-android-tv.apk
+            artifacts/TV-Pro-samsung-tv/TV-Pro-samsung-tv.wgt
+          fail_on_unmatched_files: true
