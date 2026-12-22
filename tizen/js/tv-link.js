@@ -14,7 +14,7 @@
 (function (global) {
   'use strict';
 
-  var RELAY = 'https://ntfy.sh';
+  var RELAY = 'https://ppng.io';
   var ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // no 0/O/1/I confusion
   var CODE_LEN = 10;
   var STRETCH_ROUNDS = 1500;
@@ -198,42 +198,70 @@
     return JSON.parse(fromUtf8(xorStream(k.enc, nonce, ct)));
   }
 
-  /* ---- Relay transport ---- */
-  function send(code, source) {
+  /* ---- Relay transport (ppng.io: CORS-open, zero-storage, instant streaming) ---- */
+  function send(code, source, opts) {
+    opts = opts || {};
     var k = deriveKeys(code);
-    return fetch(RELAY + '/' + k.topic, { method: 'POST', body: seal(code, source) })
-      .then(function (r) { if (!r.ok) throw new Error('relay_' + r.status); return true; });
+    var body = seal(code, source);
+    var ac = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = ac ? setTimeout(function () { try { ac.abort(); } catch (_) {} }, opts.timeout || 25000) : null;
+    var fetchOpts = {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: body,
+    };
+    if (ac) fetchOpts.signal = ac.signal;
+    return fetch(RELAY + '/' + k.topic, fetchOpts)
+      .then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error('relay_' + r.status);
+        return true;
+      }, function (err) {
+        if (timer) clearTimeout(timer);
+        if (err && err.name === 'AbortError') throw new Error('tv_not_waiting');
+        throw err;
+      });
   }
 
-  // Polls the relay until a valid source for this code arrives. Returns { stop }.
+  // Opens a long-lived GET to ppng.io until a valid encrypted source arrives. Returns { stop }.
   function listen(code, onSource, opts) {
     opts = opts || {};
     var k = deriveKeys(code);
-    var stopped = false, timer = null, seen = {};
-    var since = Math.floor(Date.now() / 1000) - 5;
-    function poll() {
+    var stopped = false, timer = null, ac = null;
+
+    function connect() {
       if (stopped) return;
-      fetch(RELAY + '/' + k.topic + '/json?poll=1&since=' + since, { cache: 'no-store' })
+      ac = typeof AbortController === 'function' ? new AbortController() : null;
+      var fetchOpts = { method: 'GET', cache: 'no-store' };
+      if (ac) fetchOpts.signal = ac.signal;
+      fetch(RELAY + '/' + k.topic, fetchOpts)
         .then(function (r) { return r.ok ? r.text() : ''; })
         .then(function (body) {
-          if (stopped || !body) return;
-          body.split('\n').forEach(function (line) {
-            if (!line.trim() || stopped) return;
-            var evt; try { evt = JSON.parse(line); } catch (_) { return; }
-            if (!evt || evt.event !== 'message' || seen[evt.id]) return;
-            seen[evt.id] = true;
+          if (stopped) return;
+          if (body && body.trim()) {
             try {
-              var src = open(code, evt.message);
+              var src = open(code, body.trim());
               stopped = true;
               onSource(src);
-            } catch (_) { /* not for us / tampered — ignore */ }
-          });
+              return;
+            } catch (_) { /* tampered / non-envelope — keep listening */ }
+          }
+          if (!stopped) timer = setTimeout(connect, opts.retryDelay || 1200);
         })
-        .catch(function () { if (opts.onError) opts.onError(); })
-        .then(function () { if (!stopped) timer = setTimeout(poll, opts.interval || 2500); });
+        .catch(function () {
+          if (stopped) return;
+          if (opts.onError) opts.onError();
+          timer = setTimeout(connect, opts.retryDelay || 2000);
+        });
     }
-    poll();
-    return { stop: function () { stopped = true; clearTimeout(timer); } };
+    connect();
+    return {
+      stop: function () {
+        stopped = true;
+        clearTimeout(timer);
+        if (ac) { try { ac.abort(); } catch (_) {} ac = null; }
+      },
+    };
   }
 
   global.TvproLink = {

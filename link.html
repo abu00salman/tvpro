@@ -90,7 +90,7 @@
   </div>
 </main>
 
-<script src="js/tv-link.js?v=tv31"></script>
+<script src="js/tv-link.js?v=tv311"></script>
 <script>
 (function () {
   'use strict';
@@ -127,12 +127,16 @@
       src.m3uUrl = fixUrl($('m3u').value);
       if (!src.m3uUrl) { say('أدخل رابط M3U.', 'err'); return; }
     }
-    send.disabled = true; say('جارٍ التشفير والإرسال…');
+    send.disabled = true; say('جارٍ التشفير والإرسال إلى التلفزيون…');
     setTimeout(function () {
       TvproLink.send(code, src).then(function () {
-        say('✓ تم الإرسال! تابع على شاشة التلفزيون.', 'ok');
-      }).catch(function () {
-        say('تعذّر الإرسال — تحقق من اتصال الإنترنت وحاول مجددًا.', 'err');
+        say('✓ تم الإرسال واستلامه على التلفزيون بنجاح!', 'ok');
+      }).catch(function (err) {
+        if (err && err.message === 'tv_not_waiting') {
+          say('لم يستجب التلفزيون — تأكد أن نافذة الكود مفتوحة على التلفزيون وأن الكود مطابق.', 'err');
+        } else {
+          say('تعذّر الإرسال — تحقق من اتصال الإنترنت وحاول مجددًا.', 'err');
+        }
       }).then(function () { send.disabled = false; });
     }, 30);
   });

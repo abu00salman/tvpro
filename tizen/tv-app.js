@@ -1362,7 +1362,7 @@
     });
 
     const ver = document.createElement('div'); ver.style.fontSize = '0.9rem'; ver.style.color = 'var(--tv-faint)'; ver.style.padding = '0.4rem 0.5rem';
-    ver.textContent = 'TV Pro Smart TV 3.1 · ' + (platform === 'tizen' ? 'Samsung Smart TV (Tizen)' : platform === 'androidtv' ? 'Android TV / Google TV' : 'Smart TV Web');
+    ver.textContent = 'TV Pro Smart TV 3.1.1 · ' + (platform === 'tizen' ? 'Samsung Smart TV (Tizen)' : platform === 'androidtv' ? 'Android TV / Google TV' : 'Smart TV Web');
     stack.appendChild(ver);
   }
 
