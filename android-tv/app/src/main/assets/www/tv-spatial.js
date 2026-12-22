@@ -21,14 +21,14 @@
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
     if (el.hidden || el.disabled) return false;
-    const style = window.getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    // offsetParent is null for display:none subtrees (and for position:fixed, so fall back to rect)
+    if (el.offsetParent === null && el.getClientRects().length === 0) return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 0 && rect.height > 0;
   }
 
   function activeScope() {
-    const ids = ['tvExitModal', 'tvKeyboardModal', 'tvPickerOverlay', 'tvPlayerLayer', 'tvDetailOverlay'];
+    const ids = ['tvExitModal', 'tvPairModal', 'tvKeyboardModal', 'tvPickerOverlay', 'tvPlayerLayer', 'tvDetailOverlay'];
     for (const id of ids) {
       const el = document.getElementById(id);
       if (el && !el.hidden) return el;
@@ -46,13 +46,76 @@
     if (rail) rail.classList.toggle('is-expanded', !!expanded);
   }
 
+  // Never let the page itself scroll: overflow:hidden boxes can still be scrolled
+  // programmatically, which on Samsung TVs pushed the whole UI (and the sidebar) off-screen.
+  function pinShell() {
+    const roots = [document.scrollingElement, document.documentElement, document.body,
+      document.getElementById('tvApp'), document.querySelector('.tv-stage')];
+    for (const r of roots) {
+      if (r && (r.scrollLeft || r.scrollTop)) { r.scrollLeft = 0; r.scrollTop = 0; }
+    }
+  }
+
+  function scrollableAncestor(el, axis) {
+    let p = el.parentElement;
+    while (p && p !== document.body) {
+      if (axis === 'x' ? p.scrollWidth > p.clientWidth + 2 : p.scrollHeight > p.clientHeight + 2) {
+        const st = window.getComputedStyle(p);
+        const ov = axis === 'x' ? st.overflowX : st.overflowY;
+        const isRow = axis === 'y' && (st.overflowX === 'auto' || st.overflowX === 'scroll') && p.scrollWidth > p.clientWidth + 2;
+        if ((ov === 'auto' || ov === 'scroll') && !isRow) return p;
+      }
+      p = p.parentElement;
+    }
+    return null;
+  }
+
+  const anims = new Map();
+  function animateScroll(box, prop, target) {
+    if (prop === 'scrollTop') target = Math.max(0, Math.min(box.scrollHeight - box.clientHeight, target));
+    // scrollLeft is left to the browser to clamp: old Tizen Chromium and modern Chromium
+    // use different RTL scrollLeft models, but relative deltas behave the same in both.
+    const from = box[prop];
+    if (Math.abs(target - from) < 2) return;
+    const prev = anims.get(box);
+    if (prev) cancelAnimationFrame(prev);
+    const dur = 140;
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - k, 3);
+      box[prop] = from + (target - from) * e;
+      if (k < 1) anims.set(box, requestAnimationFrame(step));
+      else anims.delete(box);
+    };
+    anims.set(box, requestAnimationFrame(step));
+  }
+
   function scrollElementIntoView(el) {
     if (!el) return;
-    try {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-    } catch (_) {
-      try { el.scrollIntoView(false); } catch (__) {}
+    const r = el.getBoundingClientRect();
+
+    // Horizontal rails: keep the focused card comfortably inside the row
+    const hx = scrollableAncestor(el, 'x');
+    if (hx) {
+      const br = hx.getBoundingClientRect();
+      const pad = Math.min(120, br.width * 0.12);
+      if (r.left < br.left + pad) animateScroll(hx, 'scrollLeft', hx.scrollLeft - (br.left + pad - r.left));
+      else if (r.right > br.right - pad) animateScroll(hx, 'scrollLeft', hx.scrollLeft + (r.right - (br.right - pad)));
     }
+
+    // Vertical: keep focus in the calm middle band of the screen (RaM-style)
+    const vy = scrollableAncestor(el, 'y');
+    if (vy) {
+      const br = vy.getBoundingClientRect();
+      const topBand = br.top + br.height * 0.18;
+      const botBand = br.bottom - br.height * 0.18;
+      if (r.top < topBand || r.bottom > botBand) {
+        const delta = (r.top + r.height / 2) - (br.top + br.height * 0.45);
+        animateScroll(vy, 'scrollTop', vy.scrollTop + delta);
+      }
+    }
+    pinShell();
   }
 
   function focusEl(el, opts) {
@@ -266,13 +329,28 @@
     return false;
   }
 
+  let lastMoveAt = 0;
   document.addEventListener('keydown', (e) => {
     const action = mapKeyEvent(e);
     if (!action) return;
     e.preventDefault();
     e.stopPropagation();
+    if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
+      const now = Date.now();
+      // Held-down D-pad: steady ~11 moves/sec, smooth on low-power TV SoCs
+      if (e.repeat && now - lastMoveAt < 90) return;
+      lastMoveAt = now;
+    }
     dispatchRemoteAction(action);
   }, true);
+
+  function bindShellPin() {
+    [window, document.body, document.getElementById('tvApp'), document.querySelector('.tv-stage')].forEach((t) => {
+      if (t) t.addEventListener('scroll', pinShell, { passive: true });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindShellPin);
+  else bindShellPin();
 
   // Pointer / Magic Remote sync
   document.addEventListener('pointerover', (e) => {

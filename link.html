@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#05090f">
+  <title>TV Pro — ربط التلفزيون بالكود</title>
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <style>
+    :root { --bg:#05090f; --card:#0f1622; --line:rgba(255,255,255,.1); --fg:#f4f7fb; --muted:#93a3b8; --accent:#18b8b2; --accent-ink:#031b1e; --err:#ff5d6c; --ok:#34d399; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% -20%, #0f3d3c 0%, var(--bg) 55%); color:var(--fg);
+      font-family:"SF Arabic","IBM Plex Sans Arabic","Noto Sans Arabic",system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+    main { max-width:520px; margin:0 auto; padding:28px 18px 48px; }
+    .brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+    .brand img { width:52px; height:52px; border-radius:13px; box-shadow:0 8px 24px rgba(0,0,0,.45); }
+    .brand b { font-size:24px; direction:ltr; display:block; }
+    .brand small { color:var(--accent); font-weight:700; font-size:13px; }
+    h1 { font-size:22px; margin:0 0 6px; }
+    p.lead { color:var(--muted); margin:0 0 20px; line-height:1.6; font-size:15px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:18px; margin-bottom:16px; }
+    label { display:block; font-size:13px; font-weight:700; color:var(--muted); margin:14px 0 6px; }
+    label:first-child { margin-top:0; }
+    input { width:100%; height:52px; border-radius:14px; border:1.5px solid var(--line); background:#070c14; color:var(--fg);
+      padding:0 14px; font-size:17px; font-family:inherit; outline:none; }
+    input:focus { border-color:var(--accent); }
+    input.ltr { direction:ltr; text-align:left; }
+    #code { text-align:center; font-size:26px; font-weight:800; letter-spacing:4px; height:64px; text-transform:uppercase; direction:ltr; }
+    .tabs { display:flex; gap:8px; background:#070c14; padding:5px; border-radius:14px; margin-bottom:6px; }
+    .tabs button { flex:1; height:44px; border-radius:10px; border:0; background:transparent; color:var(--muted); font:inherit; font-weight:800; font-size:15px; }
+    .tabs button.on { background:var(--accent); color:var(--accent-ink); }
+    .send { width:100%; height:58px; border:0; border-radius:16px; background:var(--accent); color:var(--accent-ink); font:inherit; font-size:18px; font-weight:800; margin-top:6px; }
+    .send:disabled { opacity:.55; }
+    .msg { min-height:24px; margin-top:12px; font-size:15px; font-weight:700; text-align:center; }
+    .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+    .steps { color:var(--muted); font-size:14px; line-height:1.9; padding-inline-start:20px; margin:0; }
+    .note { font-size:12.5px; color:var(--muted); line-height:1.7; margin-top:4px; }
+    [hidden] { display:none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <img src="icons/icon-192.png" alt="">
+    <div><b>TV Pro</b><small>ربط التلفزيون · Link your TV</small></div>
+  </div>
+
+  <h1>أضف اشتراكك إلى التلفزيون بالكود</h1>
+  <p class="lead">بدل الكتابة بالريموت: أدخل الكود الظاهر على شاشة التلفزيون، ثم بيانات الاشتراك، واضغط إرسال. سيظهر الاشتراك على التلفزيون خلال ثوانٍ.</p>
+
+  <form id="form" class="card" autocomplete="off" novalidate>
+    <label for="code">كود التلفزيون (10 خانات)</label>
+    <input id="code" class="ltr" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX" maxlength="11" required>
+
+    <label>نوع الاشتراك</label>
+    <div class="tabs" role="tablist">
+      <button type="button" data-type="xtream" class="on">Xtream Codes</button>
+      <button type="button" data-type="m3u">رابط M3U</button>
+    </div>
+
+    <label for="name">اسم الاشتراك (اختياري)</label>
+    <input id="name" placeholder="اشتراكي">
+
+    <div id="xtreamFields">
+      <label for="server">عنوان الخادم (Server URL)</label>
+      <input id="server" class="ltr" type="url" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="http://panel.example.com:8080">
+      <label for="username">اسم المستخدم</label>
+      <input id="username" class="ltr" spellcheck="false" autocapitalize="off" placeholder="username">
+      <label for="password">كلمة المرور</label>
+      <input id="password" class="ltr" spellcheck="false" autocapitalize="off" placeholder="password">
+    </div>
+    <div id="m3uFields" hidden>
+      <label for="m3u">رابط M3U</label>
+      <input id="m3u" class="ltr" type="url" inputmode="url" spellcheck="false" autocapitalize="off" placeholder="http://example.com/get.php?username=…&password=…&type=m3u_plus">
+    </div>
+
+    <button class="send" id="send" type="submit">إرسال إلى التلفزيون ⟶</button>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+
+  <div class="card">
+    <ol class="steps">
+      <li>على التلفزيون افتح <b>الإعدادات ← إضافة بالكود من الجوال</b>.</li>
+      <li>امسح رمز QR بكاميرا الجوال أو اكتب الكود هنا.</li>
+      <li>أدخل بيانات الاشتراك واضغط <b>إرسال</b>.</li>
+    </ol>
+    <p class="note">🔒 تُشفَّر البيانات على جوالك بمفتاح مشتق من الكود قبل إرسالها، ولا يستطيع فكّها إلا التلفزيون الذي يعرض الكود نفسه. ينتهي الكود عند إغلاق نافذته على التلفزيون.</p>
+  </div>
+</main>
+
+<script src="js/tv-link.js?v=tv31"></script>
+<script>
+(function () {
+  'use strict';
+  var type = 'xtream';
+  var $ = function (id) { return document.getElementById(id); };
+  var codeEl = $('code'), msg = $('msg'), send = $('send');
+
+  function fmt(v) { var c = TvproLink.normalizeCode(v).slice(0, 10); return c.length > 5 ? c.slice(0, 5) + '-' + c.slice(5) : c; }
+  var fromHash = TvproLink.normalizeCode(decodeURIComponent(location.hash.slice(1)));
+  if (fromHash) codeEl.value = fmt(fromHash);
+  codeEl.addEventListener('input', function () { codeEl.value = fmt(codeEl.value); });
+
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      type = b.getAttribute('data-type');
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      $('xtreamFields').hidden = type !== 'xtream';
+      $('m3uFields').hidden = type !== 'm3u';
+    });
+  });
+
+  function say(text, cls) { msg.textContent = text; msg.className = 'msg' + (cls ? ' ' + cls : ''); }
+  function fixUrl(u) { u = String(u || '').trim(); if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u; return u; }
+
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = TvproLink.normalizeCode(codeEl.value);
+    if (!TvproLink.isValidCode(code)) { say('الكود غير صحيح — تأكد من الخانات العشر الظاهرة على التلفزيون.', 'err'); codeEl.focus(); return; }
+    var src = { type: type, name: $('name').value.trim() };
+    if (type === 'xtream') {
+      src.server = fixUrl($('server').value); src.username = $('username').value.trim(); src.password = $('password').value.trim();
+      if (!src.server || !src.username || !src.password) { say('أكمل عنوان الخادم واسم المستخدم وكلمة المرور.', 'err'); return; }
+    } else {
+      src.m3uUrl = fixUrl($('m3u').value);
+      if (!src.m3uUrl) { say('أدخل رابط M3U.', 'err'); return; }
+    }
+    send.disabled = true; say('جارٍ التشفير والإرسال…');
+    setTimeout(function () {
+      TvproLink.send(code, src).then(function () {
+        say('✓ تم الإرسال! تابع على شاشة التلفزيون.', 'ok');
+      }).catch(function () {
+        say('تعذّر الإرسال — تحقق من اتصال الإنترنت وحاول مجددًا.', 'err');
+      }).then(function () { send.disabled = false; });
+    }, 30);
+  });
+})();
+</script>
+</body>
+</html>

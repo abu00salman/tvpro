@@ -31,6 +31,7 @@ test('Samsung Tizen package config.xml & bundled self-contained index.html inclu
     'tizen/index.html', 'tizen/tv.css', 'tizen/tv-app.js', 'tizen/tv-player.js',
     'tizen/tv-keyboard.js', 'tizen/tv-polyfills.js',
     'tizen/js/vendor/hls.min.js', 'tizen/js/vendor/mpegts.min.js',
+    'tizen/js/vendor/qrcode.js', 'tizen/js/tv-link.js',
     'tizen/fonts/plex-ar-400.woff2', 'tizen/fonts/plex-ar-700.woff2',
     'tizen/icon.png',
   ]) {
@@ -38,6 +39,7 @@ test('Samsung Tizen package config.xml & bundled self-contained index.html inclu
   }
   const html = fs.readFileSync(path.join(ROOT, 'tizen/index.html'), 'utf8');
   assert.match(html, /js\/vendor\/hls\.min\.js/);
+  assert.match(html, /js\/tv-link\.js/);
   assert.doesNotMatch(html, /cdnjs\.cloudflare\.com/);
 });
 
@@ -57,6 +59,8 @@ test('Android TV Leanback project bundles self-contained www assets and exposes 
 
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/index.html')));
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/js/vendor/hls.min.js')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/js/tv-link.js')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/js/vendor/qrcode.js')));
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/assets/www/fonts/plex-ar-700.woff2')));
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/res/drawable-xhdpi/tv_banner.png')));
   assert.ok(fs.existsSync(path.join(ROOT, 'android-tv/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png')));

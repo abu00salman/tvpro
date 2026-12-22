@@ -41,11 +41,12 @@
 }
 
 /* ---- True 10-Foot Proportional Root Scale (1920px = 18px base, 1280px = 13.2px) ---- */
-html { font-size: clamp(12.5px, 0.94vw, 18.5px); }
-html[data-ui-size="sm"] { font-size: clamp(11.5px, 0.84vw, 16px); }
-html[data-ui-size="md"] { font-size: clamp(12.5px, 0.94vw, 18.5px); }
-html[data-ui-size="lg"] { font-size: clamp(13.8px, 1.05vw, 20.5px); }
-html[data-ui-size="xl"] { font-size: clamp(15px, 1.15vw, 22.5px); }
+/* Default = "Large": the clearest reading size from the sofa (1920px -> 21px base) */
+html { font-size: clamp(14px, 1.1vw, 21px); }
+html[data-ui-size="sm"] { font-size: clamp(12px, 0.9vw, 17.5px); }
+html[data-ui-size="md"] { font-size: clamp(13px, 1vw, 19px); }
+html[data-ui-size="lg"] { font-size: clamp(14px, 1.1vw, 21px); }
+html[data-ui-size="xl"] { font-size: clamp(15.5px, 1.22vw, 23.5px); }
 
 /* ---- 8 Accent Colors (TV Pro Teal default!) ---- */
 :root, html[data-accent="teal"]   { --tv-accent: #18b8b2; --tv-accent-bright: #68eee5; --tv-accent-ink: #041d21; --tv-accent-soft: rgba(24, 184, 178, 0.18); }
@@ -71,7 +72,7 @@ html[data-accent="cyan"]          { --tv-accent: #0891b2; --tv-accent-bright: #2
   --tv-line: rgba(255, 255, 255, 0.09);
   --tv-line-strong: rgba(255, 255, 255, 0.18);
   --tv-focus-border: #ffffff;
-  --tv-focus-shadow: 0 0 0 3px #ffffff, 0 12px 32px rgba(0, 0, 0, 0.72);
+  --tv-focus-shadow: 0 0 0 3px #ffffff, 0 8px 18px rgba(0, 0, 0, 0.6);
   --tv-live: #ff4d5e;
   --tv-gold: #f5c451;
   color-scheme: dark;
@@ -89,7 +90,7 @@ html[data-theme="night"] {
   --tv-line: rgba(174, 199, 233, 0.12);
   --tv-line-strong: rgba(174, 199, 233, 0.24);
   --tv-focus-border: #ffffff;
-  --tv-focus-shadow: 0 0 0 3px #ffffff, 0 12px 32px rgba(0, 0, 0, 0.65);
+  --tv-focus-shadow: 0 0 0 3px #ffffff, 0 8px 18px rgba(0, 0, 0, 0.55);
   --tv-live: #ff5666;
   --tv-gold: #f5c451;
   color-scheme: dark;
@@ -107,7 +108,7 @@ html[data-theme="glass"] {
   --tv-line: rgba(255, 255, 255, 0.14);
   --tv-line-strong: rgba(255, 255, 255, 0.26);
   --tv-focus-border: #ffffff;
-  --tv-focus-shadow: 0 0 0 3px #ffffff, 0 14px 36px rgba(0, 0, 0, 0.62);
+  --tv-focus-shadow: 0 0 0 3px #ffffff, 0 8px 18px rgba(0, 0, 0, 0.55);
   --tv-live: #ff5666;
   --tv-gold: #f5c451;
   color-scheme: dark;
@@ -125,7 +126,7 @@ html[data-theme="day"] {
   --tv-line: rgba(15, 23, 42, 0.10);
   --tv-line-strong: rgba(15, 23, 42, 0.20);
   --tv-focus-border: #0f172a;
-  --tv-focus-shadow: 0 0 0 3.5px var(--tv-accent), 0 12px 28px rgba(15, 23, 42, 0.20);
+  --tv-focus-shadow: 0 0 0 3.5px var(--tv-accent), 0 6px 16px rgba(15, 23, 42, 0.18);
   --tv-live: #e11d48;
   --tv-gold: #eab308;
   color-scheme: light;
@@ -149,9 +150,11 @@ img { display: block; max-width: 100%; }
    SHELL LAYOUT + 3 NAVIGATION STYLES (Sidebar / Top Bar / Floating Dock)
    ========================================================================== */
 .tv-shell {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;
   display: flex; width: 100vw; height: 100vh; overflow: hidden;
   background: var(--tv-bg);
 }
+.tv-stage, .tv-main, .tv-settings-stack, .tv-settings-card { max-width: 100%; }
 
 /* Default: Permanent Non-Overlapping RaM-style Sidebar */
 .tv-rail {
@@ -799,3 +802,49 @@ html[data-theme="day"] .tv-kbd__key--action { color: var(--tv-accent); }
 .tv-toast { position: fixed; bottom: 3.4rem; left: 50%; transform: translateX(-50%); z-index: 160; padding: 0.75rem 1.6rem; border-radius: 999px; background: #0f172a; border: 2px solid var(--tv-accent-bright); color: #fff; font-size: 1.05rem; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6); }
 .tv-empty { padding: 3rem 1.5rem; text-align: center; color: var(--tv-muted); display: flex; flex-direction: column; align-items: center; gap: 1rem; font-size: 1.15rem; }
 .tv-empty strong { font-size: 1.45rem; color: var(--tv-fg); }
+
+/* ==========================================================================
+   3.1 — Add source with a code from the phone (pairing) + clock
+   ========================================================================== */
+.tv-overlay--pair { z-index: 135; }
+.tv-pair-box {
+  width: min(64rem, 94vw); padding: 2.2rem 2.4rem; border-radius: 1.6rem;
+  background: var(--tv-surface); border: 1px solid var(--tv-line-strong);
+  display: flex; gap: 2.4rem; align-items: center;
+}
+.tv-pair-qr {
+  flex: 0 0 17rem; width: 17rem; height: 17rem; border-radius: 1.2rem; background: #ffffff;
+  padding: 0.9rem; display: flex; align-items: center; justify-content: center;
+}
+.tv-pair-qr svg, .tv-pair-qr img { width: 100%; height: 100%; display: block; }
+.tv-pair-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0.9rem; }
+.tv-pair-copy h2 { margin: 0; font-size: 1.9rem; font-weight: 800; }
+.tv-pair-steps { margin: 0; padding-inline-start: 1.4rem; font-size: 1.12rem; line-height: 1.75; color: var(--tv-muted); }
+.tv-pair-steps b { color: var(--tv-fg); }
+.tv-pair-url { direction: ltr; text-align: start; font-size: 1.25rem; font-weight: 800; color: var(--tv-accent-bright); }
+html[data-theme="day"] .tv-pair-url { color: var(--tv-accent); }
+.tv-pair-code {
+  direction: ltr; align-self: flex-start;
+  font-size: 3.1rem; font-weight: 800; letter-spacing: 0.32rem; font-variant-numeric: tabular-nums;
+  padding: 0.5rem 1.4rem; border-radius: 1rem; background: var(--tv-input-bg); border: 2px dashed var(--tv-accent);
+}
+.tv-pair-status { font-size: 1.1rem; font-weight: 700; color: var(--tv-muted); min-height: 1.6rem; display: flex; align-items: center; gap: 0.6rem; }
+.tv-pair-status.is-ok { color: #22c55e; }
+.tv-pair-status.is-err { color: var(--tv-live); }
+.tv-pair-dot { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--tv-accent); animation: tvPulse 1.2s ease-in-out infinite; }
+@keyframes tvPulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.tv-pair-actions { display: flex; gap: 0.9rem; flex-wrap: wrap; }
+
+.tv-pair-cta {
+  display: flex; align-items: center; gap: 1.2rem; text-align: start;
+  width: 100%; padding: 1.1rem 1.4rem; border-radius: 1.1rem;
+  background: var(--tv-accent-soft); border: 2.5px solid var(--tv-accent);
+}
+.tv-pair-cta__icon { flex: 0 0 3.4rem; width: 3.4rem; height: 3.4rem; border-radius: 0.9rem; display: grid; place-items: center; background: var(--tv-accent); color: var(--tv-accent-ink); font-size: 1.7rem; }
+.tv-pair-cta strong { display: block; font-size: 1.3rem; font-weight: 800; color: var(--tv-fg); }
+.tv-pair-cta small { display: block; font-size: 0.98rem; color: var(--tv-muted); margin-top: 0.2rem; }
+.tv-pair-cta.tv-focused, .tv-pair-cta:hover { border-color: var(--tv-focus-border); box-shadow: var(--tv-focus-shadow); transform: scale(1.015); }
+.tv-settings-or { font-size: 0.95rem; color: var(--tv-faint); font-weight: 700; }
+
+.tv-clock { display: inline-flex; align-items: baseline; gap: 0.35rem; }
+.tv-clock small { font-size: 0.95rem; font-weight: 800; color: var(--tv-muted); }

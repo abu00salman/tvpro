@@ -22,6 +22,7 @@ JS_FILES=(
   xtream.js
   catalog.js
   playlist-import.js
+  tv-link.js
 )
 
 for DEST in "${TARGETS[@]}"; do
@@ -39,6 +40,7 @@ for DEST in "${TARGETS[@]}"; do
   done
   cp "$ROOT/js/vendor/hls.min.js" "$DEST/js/vendor/hls.min.js"
   cp "$ROOT/js/vendor/mpegts.min.js" "$DEST/js/vendor/mpegts.min.js"
+  cp "$ROOT/js/vendor/qrcode.js" "$DEST/js/vendor/qrcode.js"
   cp "$ROOT/icons/icon-512.png" "$DEST/icon.png"
 
   # Rewrite relative ../js/ and ../icons/ paths to local bundled paths inside the package
@@ -47,5 +49,5 @@ for DEST in "${TARGETS[@]}"; do
     -e 's|\.\./icons/icon-192\.png|icon.png|g' \
     "$ROOT/tv/index.html" > "$DEST/index.html"
 
-  echo "Synced self-contained TV Pro 3.0 bundle (with fonts) -> $DEST"
+  echo "Synced self-contained TV Pro 3.1 bundle (with fonts) -> $DEST"
 done

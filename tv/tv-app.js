@@ -18,7 +18,8 @@
   const K_THEME = 'tvpro-tv:theme3';
   const K_ACCENT = 'tvpro-tv:accent3';
   const K_NAV = 'tvpro-tv:navStyle3';
-  const K_SIZE = 'tvpro-tv:uiSize3';
+  const K_SIZE = 'tvpro-tv:uiSize4';
+  const K_CLOCK = 'tvpro-tv:clockFmt';
   const K_LANG = 'tvpro-tv:langMode';
   const K_VIEW = 'tvpro-tv:viewMode';
   const K_HOME = 'tvpro-tv:homeCfg';
@@ -51,6 +52,33 @@
   const readPref = (k, def) => { try { return localStorage.getItem(k) || def; } catch (_) { return def; } };
   const writePref = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
 
+  function getClockFmt() {
+    return readPref(K_CLOCK, '12') === '24' ? '24' : '12';
+  }
+  function fmtTimeParts(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    const mins = String(d.getMinutes()).padStart(2, '0');
+    const h24 = d.getHours();
+    if (getClockFmt() === '24') {
+      return { hm: String(h24).padStart(2, '0') + ':' + mins, period: '' };
+    }
+    const h12 = h24 % 12 || 12;
+    const isPm = h24 >= 12;
+    return { hm: h12 + ':' + mins, period: isAr() ? (isPm ? 'م' : 'ص') : (isPm ? 'PM' : 'AM') };
+  }
+  function fmtTimeText(date) {
+    const p = fmtTimeParts(date);
+    return p.period ? p.hm + ' ' + p.period : p.hm;
+  }
+  function updateClockNow() {
+    const el = document.getElementById('tvClock');
+    if (!el) return;
+    const p = fmtTimeParts(new Date());
+    el.innerHTML = p.period
+      ? '<span>' + p.hm + '</span><small>' + p.period + '</small>'
+      : '<span>' + p.hm + '</span>';
+  }
+
   /* ---- Appearance Engines (Theme, Accent, Nav Style, UI Size, Language) ---- */
   function resolveTheme(pref) {
     if (['black', 'night', 'glass', 'day'].includes(pref)) return pref;
@@ -82,9 +110,14 @@
     document.documentElement.setAttribute('data-nav-style', n);
   }
   function applyUiSize(pref) {
-    const s = pref || readPref(K_SIZE, 'md');
+    const s = pref || readPref(K_SIZE, 'lg');
     writePref(K_SIZE, s);
     document.documentElement.setAttribute('data-ui-size', s);
+  }
+  function applyClockFmt(pref) {
+    const f = pref === '24' ? '24' : '12';
+    writePref(K_CLOCK, f);
+    updateClockNow();
   }
   function applyLanguage(pref, rerender) {
     const mode = pref || readPref(K_LANG, 'ar');
@@ -97,6 +130,7 @@
     if (lbtn) lbtn.textContent = loc === 'ar' ? 'EN' : 'عربي';
     applyNavLabels();
     syncAccountBadge();
+    updateClockNow();
     if (rerender) navigate(currentView);
   }
   function getHomeConfig() {
@@ -717,7 +751,7 @@
             if (tok !== pTok) return;
             epgEl.replaceChildren();
             if (!list.length) epgEl.textContent = tr('لا توجد بيانات برامج', 'No EPG');
-            else list.slice(0, 3).forEach((p) => { const r = document.createElement('div'); r.className = 'tv-epg-item'; r.innerHTML = '<time></time><span></span>'; r.firstChild.textContent = p.start_timestamp ? new Date(p.start_timestamp * 1000).toLocaleTimeString(isAr() ? 'ar' : 'en', { hour: '2-digit', minute: '2-digit' }) : ''; r.lastChild.textContent = global.TvproXtream.b64(p.title); epgEl.appendChild(r); });
+            else list.slice(0, 3).forEach((p) => { const r = document.createElement('div'); r.className = 'tv-epg-item'; r.innerHTML = '<time></time><span></span>'; r.firstChild.textContent = p.start_timestamp ? fmtTimeText(p.start_timestamp * 1000) : ''; r.lastChild.textContent = global.TvproXtream.b64(p.title); epgEl.appendChild(r); });
           } catch (_) { if (tok === pTok) epgEl.textContent = tr('غير متاح', 'Unavailable'); }
         } else { epgEl.textContent = tr('متاح مع اشتراكات Xtream', 'Available with Xtream'); }
       }
@@ -995,7 +1029,7 @@
           global.TvproXtream.getShortEpg(library.xtream, ref.id, 2).then((epg) => {
             if (!row.isConnected || !epg.length) return;
             const host = row.querySelector('[data-el="p"]'); host.replaceChildren();
-            epg.slice(0, 2).forEach((p) => { const c = document.createElement('div'); c.className = 'tv-guide-prog'; c.innerHTML = '<strong></strong><small></small>'; c.firstChild.textContent = global.TvproXtream.b64(p.title); c.lastChild.textContent = p.start_timestamp ? new Date(p.start_timestamp * 1000).toLocaleTimeString(isAr() ? 'ar' : 'en', { hour: '2-digit', minute: '2-digit' }) : ''; host.appendChild(c); });
+            epg.slice(0, 2).forEach((p) => { const c = document.createElement('div'); c.className = 'tv-guide-prog'; c.innerHTML = '<strong></strong><small></small>'; c.firstChild.textContent = global.TvproXtream.b64(p.title); c.lastChild.textContent = p.start_timestamp ? fmtTimeText(p.start_timestamp * 1000) : ''; host.appendChild(c); });
           }).catch(() => {});
         }
       });
@@ -1004,7 +1038,131 @@
   }
 
   /* ========================================================================
-     VIEW 8: SETTINGS — RaM TV Spacious Stacked Cards (camera-photo-6.jpg!)
+     ADD SOURCE BY CODE / QR FROM PHONE (Zero Remote Typing!)
+     ======================================================================== */
+  async function importSourcePayload(src) {
+    if (!src || typeof src !== 'object') throw new Error('missing');
+    const name = String(src.name || '').trim() || 'TV Pro';
+    let imp;
+    if (src.type === 'm3u' || src.m3uUrl) {
+      let u = String(src.m3uUrl || '').trim();
+      if (!u) throw new Error('missing');
+      if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+      imp = await global.TvproPlaylistImport.importM3UUrl(u);
+    } else {
+      const server = String(src.server || '').trim();
+      const username = String(src.username || '').trim();
+      const password = String(src.password || '').trim();
+      if (!server || !username || !password) throw new Error('missing');
+      imp = await global.TvproPlaylistImport.importXtream({ type: 'xtream', server, username, password });
+    }
+    const created = await global.TvproStorage.createPlaylist({ name, ...imp });
+    await loadLibrary();
+    return created;
+  }
+
+  function renderQrSvg(url) {
+    if (typeof global.qrcode !== 'function') return '';
+    try {
+      const qr = global.qrcode(0, 'M');
+      qr.addData(url);
+      qr.make();
+      return qr.createSvgTag({ scalable: true, margin: 2 });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function openPairModal() {
+    const modal = document.getElementById('tvPairModal');
+    if (!modal || !global.TvproLink) return;
+    const prevFocus = global.TvSpatial.getCurrent();
+    let listener = null;
+    let importing = false;
+
+    modal.replaceChildren();
+    const box = document.createElement('div');
+    box.className = 'tv-pair-box';
+    box.innerHTML =
+      '<div class="tv-pair-qr" id="tvPairQr"></div>' +
+      '<div class="tv-pair-copy">' +
+        '<h2>' + tr('إضافة الاشتراك بالكود من الجوال', 'Add Source by Code from Phone') + '</h2>' +
+        '<ol class="tv-pair-steps">' +
+          '<li>' + tr('امسح رمز QR بكاميرا الجوال، أو افتح الرابط التالي من متصفح الجوال:', 'Scan the QR code with your phone, or open this link:') + '</li>' +
+          '<li><span class="tv-pair-url">tv-pro.app/link.html</span></li>' +
+          '<li>' + tr('أدخل الكود الظاهر أدناه مع بيانات Xtream أو رابط M3U واضغط <b>إرسال</b>.', 'Enter the code below with your Xtream or M3U details and tap <b>Send</b>.') + '</li>' +
+        '</ol>' +
+        '<div class="tv-pair-code" id="tvPairCode">-----</div>' +
+        '<div class="tv-pair-status" id="tvPairStatus"><span class="tv-pair-dot"></span><span>' + tr('بانتظار الإرسال من الجوال…', 'Waiting for phone…') + '</span></div>' +
+        '<div class="tv-pair-actions">' +
+          '<button type="button" class="tv-btn tv-btn--primary" id="tvPairNew" data-focusable="true">↻ ' + tr('كود جديد', 'New Code') + '</button>' +
+          '<button type="button" class="tv-btn" id="tvPairClose" data-focusable="true">' + tr('إغلاق', 'Close') + '</button>' +
+        '</div>' +
+      '</div>';
+    modal.appendChild(box);
+    modal.hidden = false;
+
+    const qrEl = box.querySelector('#tvPairQr');
+    const codeEl = box.querySelector('#tvPairCode');
+    const statusEl = box.querySelector('#tvPairStatus');
+
+    function setStatus(text, cls) {
+      statusEl.className = 'tv-pair-status' + (cls ? ' ' + cls : '');
+      statusEl.innerHTML = cls ? '<span></span>' : '<span class="tv-pair-dot"></span><span></span>';
+      statusEl.lastChild.textContent = text;
+    }
+
+    function close() {
+      if (listener) { listener.stop(); listener = null; }
+      modal.hidden = true;
+      modal.replaceChildren();
+      unsub();
+      if (prevFocus && prevFocus.isConnected) global.TvSpatial.focus(prevFocus, { scroll: false });
+      else global.TvSpatial.ensureFocus();
+    }
+
+    function startSession() {
+      if (listener) { listener.stop(); listener = null; }
+      importing = false;
+      const code = global.TvproLink.newCode();
+      const url = global.TvproLink.linkUrl(code);
+      codeEl.textContent = global.TvproLink.prettyCode(code);
+      qrEl.innerHTML = renderQrSvg(url);
+      setStatus(tr('بانتظار الإرسال من الجوال…', 'Waiting for phone…'), '');
+      listener = global.TvproLink.listen(code, async (src) => {
+        if (importing) return;
+        importing = true;
+        setStatus(tr('تم استلام الاشتراك! جارٍ الاستيراد والتفعيل…', 'Received! Importing & activating…'), '');
+        try {
+          const created = await importSourcePayload(src);
+          setStatus(
+            tr('✓ تم التفعيل بنجاح: ', '✓ Activated: ') +
+              (created.playlist.counts?.channels || 0) + ' ' + tr('قناة', 'ch') + ' · ' +
+              (created.playlist.counts?.movies || 0) + ' ' + tr('فيلم', 'movies'),
+            'is-ok'
+          );
+          toast(tr('تم إضافة وتفعيل الاشتراك بنجاح ✓', 'Subscription added & activated ✓'));
+          setTimeout(() => { close(); navigate('home'); }, 1100);
+        } catch (err) {
+          importing = false;
+          setStatus(tr('وصل الاشتراك لكن تعذّر الاستيراد — تحقق من الرابط وأعد الإرسال.', 'Received, but import failed — check URL and resend.'), 'is-err');
+        }
+      });
+    }
+
+    box.querySelector('#tvPairNew').addEventListener('click', startSession);
+    box.querySelector('#tvPairClose').addEventListener('click', close);
+    const unsub = global.TvSpatial.onAction((a) => {
+      if (a === 'back') { close(); return true; }
+      return false;
+    });
+
+    startSession();
+    global.TvSpatial.focus(box.querySelector('#tvPairClose'), { scroll: false });
+  }
+
+  /* ========================================================================
+     VIEW 8: SETTINGS — RaM TV Spacious Stacked Cards + Phone Pairing Code
      ======================================================================== */
   async function renderSettings(root) {
     setHints([['▲▼◀▶', tr('تنقل في الإعدادات', 'Navigate Settings')], ['OK', tr('اختيار / تعديل', 'Select / Edit')]]);
@@ -1020,63 +1178,26 @@
       return { card: c, pills };
     }
 
-    // 1. Theme (5 RaM-style themes!)
-    const curTheme = readPref(K_THEME, 'black');
-    const tCard = makeCard(tr('المظهر (Theme)', 'Theme'));
-    [['night', tr('ليلي', 'Night')], ['black', tr('أسود OLED', 'Black')], ['glass', tr('زجاجي', 'Glass')], ['day', tr('نهاري', 'Day')], ['auto', tr('تلقائي (الجهاز)', 'Auto (device)')]].forEach(([val, lbl]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curTheme === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true');
-      b.textContent = lbl + (curTheme === val ? ' ✓' : '');
-      b.addEventListener('click', () => { applyTheme(val); renderView('settings'); });
-      tCard.pills.appendChild(b);
-    });
-
-    // 2. Accent Color (8 swatches — TV Pro Teal default!)
-    const curAccent = readPref(K_ACCENT, 'teal');
-    const aCard = makeCard(tr('اللون المميز (Accent color)', 'Accent color'));
-    ACCENTS.forEach((ac) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curAccent === ac.id ? ' is-active' : ''); b.setAttribute('data-focusable', 'true');
-      b.innerHTML = '<span class="tv-swatch" style="background:' + ac.color + '"></span><span>' + (isAr() ? ac.ar : ac.en) + (curAccent === ac.id ? ' ✓' : '') + '</span>';
-      b.addEventListener('click', () => { applyAccent(ac.id); renderView('settings'); });
-      aCard.pills.appendChild(b);
-    });
-
-    // 3. Navigation Style (Sidebar / Top Bar / Floating Dock!)
-    const curNav = readPref(K_NAV, 'sidebar');
-    const nCard = makeCard(tr('نمط القوائم (Navigation style)', 'Navigation style'));
-    [['sidebar', tr('الشريط الجانبي', 'Sidebar')], ['topbar', tr('الشريط العلوي', 'Top bar')], ['dock', tr('الشريط العائم', 'Floating dock')]].forEach(([val, lbl]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curNav === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true');
-      b.textContent = lbl + (curNav === val ? ' ✓' : '');
-      b.addEventListener('click', () => { applyNavStyle(val); renderView('settings'); });
-      nCard.pills.appendChild(b);
-    });
-
-    // 4. Interface Size (Small / Normal / Large / Extra large!)
-    const curSize = readPref(K_SIZE, 'md');
-    const sCard = makeCard(tr('حجم الواجهة (Interface size)', 'Interface size'));
-    [['sm', tr('صغير', 'Small')], ['md', tr('عادي', 'Normal')], ['lg', tr('كبير', 'Large')], ['xl', tr('كبير جدًا', 'Extra large')]].forEach(([val, lbl]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curSize === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true');
-      b.textContent = lbl + (curSize === val ? ' ✓' : '');
-      b.addEventListener('click', () => { applyUiSize(val); renderView('settings'); });
-      sCard.pills.appendChild(b);
-    });
-
-    // 5. Language
-    const curLang = readPref(K_LANG, 'ar');
-    const lCard = makeCard(tr('اللغة (Language)', 'Language'));
-    [['ar', 'العربية'], ['en', 'English'], ['system', tr('لغة الجهاز', 'Device language')]].forEach(([val, lbl]) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curLang === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true');
-      b.textContent = lbl + (curLang === val ? ' ✓' : '');
-      b.addEventListener('click', () => applyLanguage(val, true));
-      lCard.pills.appendChild(b);
-    });
-
-    // 6. Sources & Subscriptions (Add Xtream / M3U + Saved Playlists + Refresh)
+    // 1. Sources & Subscriptions FIRST — with 1-click Phone Pairing Code / QR!
     const subCard = document.createElement('section'); subCard.className = 'tv-settings-card';
     stack.appendChild(subCard);
-    async function drawSubCard() {
+    async function drawSubCard(refocusKey) {
       subCard.replaceChildren();
-      const h = document.createElement('h2'); h.textContent = tr('المصادر والاشتراكات (Xtream / M3U)', 'Sources & Subscriptions (Xtream / M3U)');
+      const h = document.createElement('h2'); h.textContent = tr('المصادر والاشتراكات (كود الجوال · Xtream · M3U)', 'Sources & Subscriptions (Phone Code · Xtream · M3U)');
       subCard.appendChild(h);
+
+      // Prominent Phone Pairing Code CTA (zero remote typing!)
+      const pairBtn = document.createElement('button');
+      pairBtn.type = 'button';
+      pairBtn.className = 'tv-pair-cta';
+      pairBtn.setAttribute('data-focusable', 'true');
+      pairBtn.setAttribute('data-setting-key', 'pair:open');
+      pairBtn.innerHTML =
+        '<span class="tv-pair-cta__icon">📱</span>' +
+        '<span><strong>' + tr('إضافة الاشتراك بالكود أو QR من الجوال (الأسرع والأسهل)', 'Add Subscription by Code or QR from Phone (Fastest)') + '</strong>' +
+        '<small>' + tr('بدون كتابة بالريموت — اعرض كود على الشاشة وأرسل اشتراكك من جوالك فورًا', 'No remote typing — show a code on TV and send your source from your phone') + '</small></span>';
+      pairBtn.addEventListener('click', openPairModal);
+      subCard.appendChild(pairBtn);
 
       const pls = await global.TvproStorage.listPlaylists();
       if (pls.length) {
@@ -1089,20 +1210,25 @@
           const acts = document.createElement('div'); acts.style.display = 'flex'; acts.style.gap = '0.6rem';
           if (!pl.active) {
             const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'tv-chip is-active'; sw.setAttribute('data-focusable', 'true'); sw.textContent = tr('تفعيل', 'Activate');
-            sw.addEventListener('click', async () => { await global.TvproStorage.setActivePlaylist(pl.id); await loadLibrary(); renderView('settings'); });
+            sw.addEventListener('click', async () => { await global.TvproStorage.setActivePlaylist(pl.id); await loadLibrary(); renderView('settings', { focusKey: 'pair:open' }); });
             acts.appendChild(sw);
           }
           const del = document.createElement('button'); del.type = 'button'; del.className = 'tv-chip'; del.style.color = 'var(--tv-live)'; del.setAttribute('data-focusable', 'true'); del.textContent = tr('حذف', 'Delete');
-          del.addEventListener('click', async () => { await global.TvproStorage.deletePlaylist(pl.id); await loadLibrary(); renderView('settings'); });
+          del.addEventListener('click', async () => { await global.TvproStorage.deletePlaylist(pl.id); await loadLibrary(); renderView('settings', { focusKey: 'pair:open' }); });
           acts.appendChild(del);
           r.append(info, acts); subCard.appendChild(r);
         });
       }
 
+      const orRow = document.createElement('div');
+      orRow.className = 'tv-settings-or';
+      orRow.textContent = tr('أو أدخل البيانات يدويًا من الشاشة:', 'Or enter credentials manually on TV:');
+      subCard.appendChild(orRow);
+
       const modeRow = document.createElement('div'); modeRow.className = 'tv-settings-pills';
       [['xtream', 'Xtream Codes'], ['m3u', tr('رابط M3U', 'M3U URL')]].forEach(([val, lbl]) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (formState.type === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true');
-        b.textContent = lbl; b.addEventListener('click', () => { formState.type = val; drawSubCard(); global.TvSpatial.ensureFocus(); }); modeRow.appendChild(b);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (formState.type === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'submode:' + val);
+        b.textContent = lbl; b.addEventListener('click', () => { formState.type = val; drawSubCard('submode:' + val); }); modeRow.appendChild(b);
       });
       if (pls.length) {
         const ref = document.createElement('button'); ref.type = 'button'; ref.className = 'tv-chip'; ref.setAttribute('data-focusable', 'true');
@@ -1112,14 +1238,14 @@
 
       const fg = document.createElement('div'); fg.className = 'tv-field-grid';
       const addF = (label, key, ph, opts) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-field-btn'; b.setAttribute('data-focusable', 'true');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-field-btn'; b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'field:' + key);
         const val = formState[key];
         b.innerHTML = '<small></small><strong dir="' + (opts?.dir || 'auto') + '"></strong>';
         b.firstChild.textContent = label;
         b.lastChild.textContent = val ? (opts?.secret ? '•'.repeat(Math.min(18, val.length)) : val) : ph;
         if (!val) b.lastChild.style.color = 'var(--tv-faint)';
         b.addEventListener('click', () => {
-          global.TvKeyboard.openModal({ title: label, value: formState[key], placeholder: ph, dir: opts?.dir || 'auto', urlHelpers: !!opts?.urlHelpers, initialMode: opts?.dir === 'ltr' ? 'en' : isAr() ? 'ar' : 'en', onSubmit: (v) => { formState[key] = v.trim(); drawSubCard(); } });
+          global.TvKeyboard.openModal({ title: label, value: formState[key], placeholder: ph, dir: opts?.dir || 'auto', urlHelpers: !!opts?.urlHelpers, initialMode: opts?.dir === 'ltr' ? 'en' : isAr() ? 'ar' : 'en', onSubmit: (v) => { formState[key] = v.trim(); drawSubCard('field:' + key); } });
         });
         fg.appendChild(b);
       };
@@ -1139,20 +1265,9 @@
       saveBtn.addEventListener('click', async () => {
         saveBtn.disabled = true; st.style.color = 'var(--tv-accent-bright)'; st.textContent = tr('جارٍ الاستيراد…', 'Importing…');
         try {
-          const name = formState.name || 'TV Pro';
-          let imp;
-          if (formState.type === 'xtream') {
-            if (!formState.server || !formState.username || !formState.password) throw new Error('missing');
-            imp = await global.TvproPlaylistImport.importXtream({ type: 'xtream', server: formState.server, username: formState.username, password: formState.password });
-          } else {
-            if (!formState.m3uUrl) throw new Error('missing');
-            let u = formState.m3uUrl; if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
-            imp = await global.TvproPlaylistImport.importM3UUrl(u);
-          }
-          const created = await global.TvproStorage.createPlaylist({ name, ...imp });
+          const created = await importSourcePayload(formState);
           st.textContent = tr('تم الاستيراد بنجاح: ', 'Imported: ') + created.playlist.counts.channels + ' ' + tr('قناة', 'ch') + ' · ' + created.playlist.counts.movies + ' ' + tr('فيلم', 'movies');
           toast(tr('تم تفعيل الاشتراك ✓', 'Subscription activated ✓'));
-          await loadLibrary();
           setTimeout(() => navigate('home'), 900);
         } catch (err) {
           st.style.color = 'var(--tv-live)';
@@ -1160,29 +1275,94 @@
         } finally { saveBtn.disabled = false; }
       });
       subCard.append(saveBtn, st);
+
+      if (refocusKey) {
+        const target = subCard.querySelector('[data-setting-key="' + refocusKey + '"]');
+        if (target) global.TvSpatial.focus(target, { scroll: false });
+      }
     }
     await drawSubCard();
 
-    // 7. Player, Home Customization & TMDB
+    // 2. Theme (5 RaM-style themes!)
+    const curTheme = readPref(K_THEME, 'black');
+    const tCard = makeCard(tr('المظهر (Theme)', 'Theme'));
+    [['night', tr('ليلي', 'Night')], ['black', tr('أسود OLED', 'Black')], ['glass', tr('زجاجي', 'Glass')], ['day', tr('نهاري', 'Day')], ['auto', tr('تلقائي (الجهاز)', 'Auto (device)')]].forEach(([val, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curTheme === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'theme:' + val);
+      b.textContent = lbl + (curTheme === val ? ' ✓' : '');
+      b.addEventListener('click', () => { applyTheme(val); renderView('settings', { focusKey: 'theme:' + val, preserveScroll: true }); });
+      tCard.pills.appendChild(b);
+    });
+
+    // 3. Accent Color (8 swatches — TV Pro Teal default!)
+    const curAccent = readPref(K_ACCENT, 'teal');
+    const aCard = makeCard(tr('اللون المميز (Accent color)', 'Accent color'));
+    ACCENTS.forEach((ac) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curAccent === ac.id ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'accent:' + ac.id);
+      b.innerHTML = '<span class="tv-swatch" style="background:' + ac.color + '"></span><span>' + (isAr() ? ac.ar : ac.en) + (curAccent === ac.id ? ' ✓' : '') + '</span>';
+      b.addEventListener('click', () => { applyAccent(ac.id); renderView('settings', { focusKey: 'accent:' + ac.id, preserveScroll: true }); });
+      aCard.pills.appendChild(b);
+    });
+
+    // 4. Interface Size (Large default for crisp 10-foot sofa legibility!)
+    const curSize = readPref(K_SIZE, 'lg');
+    const sCard = makeCard(tr('حجم الواجهة والخط (Interface size)', 'Interface size'));
+    [['sm', tr('صغير', 'Small')], ['md', tr('عادي', 'Normal')], ['lg', tr('كبير (موصى به)', 'Large (Recommended)')], ['xl', tr('كبير جدًا', 'Extra large')]].forEach(([val, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curSize === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'size:' + val);
+      b.textContent = lbl + (curSize === val ? ' ✓' : '');
+      b.addEventListener('click', () => { applyUiSize(val); renderView('settings', { focusKey: 'size:' + val, preserveScroll: true }); });
+      sCard.pills.appendChild(b);
+    });
+
+    // 5. Clock Format (12-hour default!)
+    const curClock = getClockFmt();
+    const cCard = makeCard(tr('نظام الوقت (Clock format)', 'Clock format'));
+    [['12', tr('12 ساعة (ص / م)', '12-hour (AM / PM)')], ['24', tr('24 ساعة', '24-hour')]].forEach(([val, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curClock === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'clock:' + val);
+      b.textContent = lbl + (curClock === val ? ' ✓' : '');
+      b.addEventListener('click', () => { applyClockFmt(val); renderView('settings', { focusKey: 'clock:' + val, preserveScroll: true }); });
+      cCard.pills.appendChild(b);
+    });
+
+    // 6. Navigation Style (Sidebar / Top Bar / Floating Dock!)
+    const curNav = readPref(K_NAV, 'sidebar');
+    const nCard = makeCard(tr('نمط القوائم (Navigation style)', 'Navigation style'));
+    [['sidebar', tr('الشريط الجانبي', 'Sidebar')], ['topbar', tr('الشريط العلوي', 'Top bar')], ['dock', tr('الشريط العائم', 'Floating dock')]].forEach(([val, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curNav === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'nav:' + val);
+      b.textContent = lbl + (curNav === val ? ' ✓' : '');
+      b.addEventListener('click', () => { applyNavStyle(val); renderView('settings', { focusKey: 'nav:' + val, preserveScroll: true }); });
+      nCard.pills.appendChild(b);
+    });
+
+    // 7. Language
+    const curLang = readPref(K_LANG, 'ar');
+    const lCard = makeCard(tr('اللغة (Language)', 'Language'));
+    [['ar', 'العربية'], ['en', 'English'], ['system', tr('لغة الجهاز', 'Device language')]].forEach(([val, lbl]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (curLang === val ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', 'lang:' + val);
+      b.textContent = lbl + (curLang === val ? ' ✓' : '');
+      b.addEventListener('click', () => applyLanguage(val, true));
+      lCard.pills.appendChild(b);
+    });
+
+    // 8. Player, Home Customization & TMDB
     const pCard = makeCard(tr('المشغّل وتخصيص الرئيسية', 'Player & Home Customization'));
     const hCfg = getHomeConfig();
     const curFit = readPref(K_FIT, 'contain');
     const fits = ['contain', 'cover', 'fill'];
     const fitL = { contain: tr('ملاءمة', 'Fit'), cover: tr('ملء الشاشة', 'Fill'), fill: '16:9' };
-    const mkP = (lbl, act, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (act ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.textContent = lbl; b.addEventListener('click', fn); pCard.pills.appendChild(b); };
-    mkP(tr('أبعاد الصورة: ', 'Aspect: ') + fitL[curFit], false, () => { writePref(K_FIT, fits[(fits.indexOf(curFit) + 1) % fits.length]); renderView('settings'); });
+    const mkP = (key, lbl, act, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tv-chip' + (act ? ' is-active' : ''); b.setAttribute('data-focusable', 'true'); b.setAttribute('data-setting-key', key); b.textContent = lbl; b.addEventListener('click', fn); pCard.pills.appendChild(b); };
+    mkP('player:fit', tr('أبعاد الصورة: ', 'Aspect: ') + fitL[curFit], false, () => { writePref(K_FIT, fits[(fits.indexOf(curFit) + 1) % fits.length]); renderView('settings', { focusKey: 'player:fit', preserveScroll: true }); });
     const pv = localStorage.getItem(K_PREVIEW) !== '0';
-    mkP(tr('المعاينة المباشرة: ', 'Live Preview: ') + (pv ? tr('نعم', 'ON') : tr('لا', 'OFF')), pv, () => { writePref(K_PREVIEW, pv ? '0' : '1'); renderView('settings'); });
-    mkP(tr('مفتاح TMDB', 'TMDB Key'), false, async () => {
+    mkP('player:pv', tr('المعاينة المباشرة: ', 'Live Preview: ') + (pv ? tr('نعم', 'ON') : tr('لا', 'OFF')), pv, () => { writePref(K_PREVIEW, pv ? '0' : '1'); renderView('settings', { focusKey: 'player:pv', preserveScroll: true }); });
+    mkP('player:tmdb', tr('مفتاح TMDB', 'TMDB Key'), false, async () => {
       const cur = await global.TvproStorage.getTmdbApiKey();
       global.TvKeyboard.openModal({ title: 'TMDB API Key (v3)', value: cur || '', dir: 'ltr', onSubmit: async (v) => { await global.TvproStorage.setTmdbApiKey(v.trim() || null); toast(tr('تم حفظ مفتاح TMDB', 'TMDB key saved')); } });
     });
     [['hero', tr('البانر', 'Hero')], ['continue', tr('متابعة المشاهدة', 'Continue')], ['live', tr('مباشر الآن', 'Live')], ['movies', tr('الأفلام', 'Movies')], ['series', tr('المسلسلات', 'Series')], ['anime', tr('الأنمي', 'Anime')]].forEach(([k, lbl]) => {
-      mkP((hCfg[k] ? '✓ ' : '○ ') + lbl, !!hCfg[k], () => { hCfg[k] = !hCfg[k]; saveHomeConfig(hCfg); renderView('settings'); });
+      mkP('home:' + k, (hCfg[k] ? '✓ ' : '○ ') + lbl, !!hCfg[k], () => { hCfg[k] = !hCfg[k]; saveHomeConfig(hCfg); renderView('settings', { focusKey: 'home:' + k, preserveScroll: true }); });
     });
 
     const ver = document.createElement('div'); ver.style.fontSize = '0.9rem'; ver.style.color = 'var(--tv-faint)'; ver.style.padding = '0.4rem 0.5rem';
-    ver.textContent = 'TV Pro Smart TV 3.0 · ' + (platform === 'tizen' ? 'Samsung Smart TV (Tizen)' : platform === 'androidtv' ? 'Android TV / Google TV' : 'Smart TV Web');
+    ver.textContent = 'TV Pro Smart TV 3.1 · ' + (platform === 'tizen' ? 'Samsung Smart TV (Tizen)' : platform === 'androidtv' ? 'Android TV / Google TV' : 'Smart TV Web');
     stack.appendChild(ver);
   }
 
@@ -1201,11 +1381,12 @@
     renderView(view);
   }
 
-  async function renderView(view) {
+  async function renderView(view, opts) {
     const main = document.getElementById('tvMain');
     if (!main) return;
+    const savedScroll = opts && opts.preserveScroll ? main.scrollTop : 0;
     stopLivePreview();
-    main.scrollTop = 0;
+    if (!opts || !opts.preserveScroll) main.scrollTop = 0;
     main.replaceChildren();
     if (view === 'home') renderHome(main);
     else if (view === 'live') renderLive(main);
@@ -1216,7 +1397,11 @@
     else if (view === 'guide') renderGuide(main);
     else if (view === 'settings') await renderSettings(main);
 
-    const first = main.querySelector('[data-focusable="true"]');
+    if (opts && opts.preserveScroll) main.scrollTop = savedScroll;
+    const preferred = opts && opts.focusKey
+      ? main.querySelector('[data-setting-key="' + opts.focusKey + '"]')
+      : null;
+    const first = preferred || main.querySelector('[data-focusable="true"]');
     if (first) global.TvSpatial.focus(first, { scroll: false });
     else global.TvSpatial.ensureFocus();
   }
@@ -1270,9 +1455,8 @@
   }
 
   function startClock() {
-    const el = document.getElementById('tvClock'); if (!el) return;
-    const tick = () => { el.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
-    tick(); setInterval(tick, 15000);
+    updateClockNow();
+    setInterval(updateClockNow, 15000);
   }
 
   function detectPlatform() {
@@ -1301,13 +1485,17 @@
     applyTheme(readPref(K_THEME, 'black'));
     applyAccent(readPref(K_ACCENT, 'teal'));
     applyNavStyle(readPref(K_NAV, 'sidebar'));
-    applyUiSize(readPref(K_SIZE, 'md'));
+    applyUiSize(readPref(K_SIZE, 'lg'));
+    applyClockFmt(readPref(K_CLOCK, '12'));
     applyLanguage(readPref(K_LANG, 'ar'), false);
     detectPlatform();
     startClock();
 
     document.getElementById('tvTopSearchBtn')?.addEventListener('click', () => navigate('search'));
-    document.getElementById('tvAccountStatus')?.addEventListener('click', () => navigate('settings'));
+    document.getElementById('tvAccountStatus')?.addEventListener('click', () => {
+      if (library && library.source !== 'real') openPairModal();
+      else navigate('settings');
+    });
     document.getElementById('tvQuickTheme')?.addEventListener('click', () => {
       const eff = resolveTheme(readPref(K_THEME, 'black'));
       const next = eff === 'day' ? 'black' : 'day';
@@ -1323,6 +1511,7 @@
       if (!document.getElementById('tvDetailOverlay')?.hidden) return false;
       if (!document.getElementById('tvPickerOverlay')?.hidden) return false;
       if (!document.getElementById('tvKeyboardModal')?.hidden) return false;
+      if (!document.getElementById('tvPairModal')?.hidden) return false;
       if (!document.getElementById('tvExitModal')?.hidden) return false;
       if (action.startsWith('digit:') && currentView !== 'search' && currentView !== 'settings') { handleDigit(action.slice(6)); return true; }
       if (action === 'search') { navigate('search'); return true; }
@@ -1337,7 +1526,7 @@
   });
 
   global.TvProTV = {
-    navigate, openItem, openDetail, toggleFavorite, paintLogo, toast, applyTheme, applyAccent, applyNavStyle, applyUiSize, applyLanguage,
+    navigate, openItem, openDetail, openPairModal, toggleFavorite, paintLogo, toast, applyTheme, applyAccent, applyNavStyle, applyUiSize, applyClockFmt, applyLanguage,
     getLibrary: () => library,
     handleRemoteKey: (a) => global.TvSpatial.dispatchRemoteAction(a),
   };
