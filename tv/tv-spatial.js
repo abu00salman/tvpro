@@ -157,38 +157,32 @@
     }
 
     const rail = document.getElementById('tvRail');
-    const main = document.getElementById('tvMain');
+    const stage = document.querySelector('.tv-stage');
     const onShell = scope.id === 'tvApp';
     const inRail = onShell && rail && rail.contains(currentFocus);
-    const enterRailDir = isRtl() ? 'right' : 'left';
-    const leaveRailDir = isRtl() ? 'left' : 'right';
+    const navStyle = document.documentElement.getAttribute('data-nav-style') || 'sidebar';
+    const enterRailDir = navStyle === 'topbar' ? 'up' : navStyle === 'dock' ? 'down' : (isRtl() ? 'right' : 'left');
+    const leaveRailDir = navStyle === 'topbar' ? 'down' : navStyle === 'dock' ? 'up' : (isRtl() ? 'left' : 'right');
 
-    // Inside Rail: Up/Down stays in Rail; leaving rail restores last main element
     if (inRail) {
       if (dir === leaveRailDir) {
-        const mainTarget = (lastMainFocus && main && main.contains(lastMainFocus) && isVisible(lastMainFocus))
+        const target = (lastMainFocus && stage && stage.contains(lastMainFocus) && isVisible(lastMainFocus))
           ? lastMainFocus
-          : focusablesIn(main)[0];
-        if (mainTarget) return focusEl(mainTarget);
+          : focusablesIn(document.getElementById('tvMain'))[0] || focusablesIn(stage)[0];
+        if (target) return focusEl(target);
         return false;
       }
-      if (dir === 'up' || dir === 'down') {
-        const railItems = focusablesIn(rail);
-        const idx = railItems.indexOf(currentFocus);
-        const nextIdx = dir === 'down' ? idx + 1 : idx - 1;
-        if (nextIdx >= 0 && nextIdx < railItems.length) return focusEl(railItems[nextIdx]);
-        return false;
-      }
+      const railItems = focusablesIn(rail);
+      const nextRail = findNextInDirection(currentFocus, dir, railItems);
+      if (nextRail) return focusEl(nextRail);
       return false;
     }
 
-    // If inside a horizontal scrolling row (.tv-rail-row), handle left/right within the row first
     const row = currentFocus.closest('.tv-rail-row');
     if (row && (dir === 'left' || dir === 'right')) {
       const items = focusablesIn(row);
       const nextInRow = findNextInDirection(currentFocus, dir, items);
       if (nextInRow) return focusEl(nextInRow);
-      // At the edge nearest the sidebar rail -> enter rail!
       if (onShell && dir === enterRailDir) {
         const railTarget = (lastRailFocus && isVisible(lastRailFocus))
           ? lastRailFocus
@@ -198,12 +192,10 @@
       return false;
     }
 
-    // Search within current scope (excluding sidebar rail first when inside main)
-    const searchPool = onShell ? focusablesIn(main) : focusablesIn(scope);
+    const searchPool = onShell ? focusablesIn(stage) : focusablesIn(scope);
     const next = findNextInDirection(currentFocus, dir, searchPool);
     if (next) return focusEl(next);
 
-    // If moving toward the sidebar rail and nothing else is there in main, enter rail!
     if (onShell && dir === enterRailDir) {
       const railTarget = (lastRailFocus && isVisible(lastRailFocus))
         ? lastRailFocus

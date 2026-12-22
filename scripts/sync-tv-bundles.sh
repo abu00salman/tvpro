@@ -25,13 +25,14 @@ JS_FILES=(
 )
 
 for DEST in "${TARGETS[@]}"; do
-  mkdir -p "$DEST/js/vendor"
+  mkdir -p "$DEST/js/vendor" "$DEST/fonts"
   cp "$ROOT/tv/tv.css" "$DEST/tv.css"
   cp "$ROOT/tv/tv-polyfills.js" "$DEST/tv-polyfills.js"
   cp "$ROOT/tv/tv-spatial.js" "$DEST/tv-spatial.js"
   cp "$ROOT/tv/tv-keyboard.js" "$DEST/tv-keyboard.js"
   cp "$ROOT/tv/tv-player.js" "$DEST/tv-player.js"
   cp "$ROOT/tv/tv-app.js" "$DEST/tv-app.js"
+  cp "$ROOT/tv/fonts/"*.woff2 "$DEST/fonts/"
 
   for f in "${JS_FILES[@]}"; do
     cp "$ROOT/js/$f" "$DEST/js/$f"
@@ -46,5 +47,5 @@ for DEST in "${TARGETS[@]}"; do
     -e 's|\.\./icons/icon-192\.png|icon.png|g' \
     "$ROOT/tv/index.html" > "$DEST/index.html"
 
-  echo "Synced self-contained TV Pro bundle -> $DEST"
+  echo "Synced self-contained TV Pro 3.0 bundle (with fonts) -> $DEST"
 done

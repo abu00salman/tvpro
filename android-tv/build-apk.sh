@@ -35,7 +35,7 @@ fi
 bash "$SCRIPT_DIR/../scripts/sync-tv-bundles.sh"
 
 "$BT/aapt2" compile --dir "$SCRIPT_DIR/app/src/main/res" -o "$WORK/res.zip"
-sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="3" android:versionName="2.1.0" /' \
+sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="4" android:versionName="3.0.0" /' \
   "$SCRIPT_DIR/app/src/main/AndroidManifest.xml" > "$WORK/AndroidManifest.xml"
 
 "$BT/aapt2" link \

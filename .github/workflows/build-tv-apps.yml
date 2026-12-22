@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. tv-v2.0.0)'
+        description: 'Release tag (e.g. tv-v3.0.0)'
         required: true
-        default: 'tv-v2.0.0'
+        default: 'tv-v3.0.0'
   push:
     tags:
       - 'tv-v*'
@@ -24,6 +24,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+
+      - name: Sync self-contained TV Pro bundle into android-tv/
+        run: |
+          chmod +x scripts/sync-tv-bundles.sh
+          ./scripts/sync-tv-bundles.sh
 
       - name: Build signed Android TV release APK
         working-directory: android-tv
@@ -135,15 +140,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
-          name: TV Pro Smart TV — Android TV (APK) · Samsung TV (WGT)
+          name: TV Pro Smart TV 3.0 — Android TV (APK) · Samsung TV (WGT)
           body: |
-            📺 **TV Pro Smart TV 2.0 — تطبيق متكامل لشاشات Android TV و Samsung Smart TV**
+            📺 **TV Pro Smart TV 3.0 — تطبيق متكامل ومستقل بالكامل لشاشات Samsung Smart TV و Android TV**
 
-            - واجهة سينمائية 10-Foot مخصصة للريموت والشاشات الكبيرة.
-            - بث مباشر ثلاثي الأعمدة (التصنيفات + القنوات + معاينة ودليل البرامج EPG) مع دعم أرقام الريموت `0-9`.
-            - **تشغيل قناتين معًا (Dual-Screen Multiview)** بتخطيطات 50/50 و 70/30 و PiP مع تبديل فوري للصوت بالريموت.
-            - أفلام ومسلسلات وأنمي مع المواسم والحلقات ومتابعة المشاهدة وزر الحلقة التالية.
-            - **لوحة مفاتيح مدمجة (عربي / إنجليزي / أرقام)** لبحث فوري وسهل جدًا بالريموت وإدخال اشتراكات Xtream و M3U مباشرة من الشاشة.
+            - تصميم سينمائي فائق الدقة مخصص لشاشات التلفزيون (`1920×1080`) مع خط **IBM Plex Sans Arabic** مدمج محليًا داخل التطبيق.
+            - **5 ثيمات كاملة** (ليلي · أسود OLED · زجاجي · نهاري · تلقائي) + **8 ألوان رئيسية** + **3 أنماط تنقل** (شريط جانبي · شريط علوي · شريط سفلي عائم) + **4 أحجام للواجهة** + **العربية (RTL) والإنجليزية (LTR)**.
+            - جدار بوسترات سينمائي مخصص للأفلام والمسلسلات والأنمي بأبعاد دقيقة متوافقة مع محركات Samsung Tizen، وبث مباشر بنمط الشبكة أو 3 أعمدة مع معاينة ودليل البرامج EPG.
+            - **تشغيل قناتين معًا (Dual-Screen Multiview 2×)** بتخطيطات 50/50 و 70/30 و PiP مع قناتين افتراضيتين مختلفتين وتبديل فوري للصوت بالريموت.
+            - **حزمة مستقلة بالكامل (Self-Contained)**: تحتوي على محركات البث المحلية (`hls.js` و `mpegts.js`) والخطوط والأيقونة الرسمية الجديدة واتصال مباشر بسيرفرات Xtream و M3U، مع لوحة مفاتيح عربية/إنجليزية مدمجة للريموت.
 
             | المنصة / Platform | الملف / File |
             |---|---|
