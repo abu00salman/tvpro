@@ -114,16 +114,23 @@ def apply(src):
     p = src / "Player.swift"
     s = p.read_text()
 
-    # Engine routing: respect user preference and send TS/MKV/live-no-ext directly to VLC.
+    # Engine routing: respect user preference & Auto-PiP on exit, with instant VLC fallback.
     s = edit_once(
         s,
         '        let ext = url.pathExtension.lowercased()',
         '''        let ext = url.pathExtension.lowercased()
         if ProPlaybackPrefs.engine == "vlc" { return .vlc(url) }
-        if ProPlaybackPrefs.engine == "av" {
-            let candidate = r.isLive && ext == "ts" && url.path.contains("/live/")
-                ? url.deletingPathExtension().appendingPathExtension("m3u8") : url
-            return .av(candidate, fallback: url)
+        if ProPlaybackPrefs.engine == "av" || ProPlaybackPrefs.autoPiP {
+            if ["mkv", "avi", "webm", "flv"].contains(ext) { return .vlc(url) }
+            if r.isLive && ext == "ts" && url.path.contains("/live/") {
+                if ProPlaybackPrefs.engine != "av" && EnginePrefs.get(url.host) == "vlc" { return .vlc(url) }
+                return .av(url.deletingPathExtension().appendingPathExtension("m3u8"), fallback: url)
+            }
+            if r.isLive && ext.isEmpty {
+                if ProPlaybackPrefs.engine != "av" && EnginePrefs.get(url.host) == "vlc" { return .vlc(url) }
+                return .av(url.appendingPathExtension("m3u8"), fallback: url)
+            }
+            return .av(url, fallback: url)
         }''',
         "Engine.initial.prefs",
     )
@@ -200,6 +207,33 @@ def apply(src):
         vc.videoGravity = a == 1 ? .resizeAspectFill : a == 2 ? .resize : .resizeAspect
         monitor?.controller = vc''',
         "AVPlayerView.gravity",
+    )
+    s = edit_once(
+        s,
+        '        vc.canStartPictureInPictureAutomaticallyFromInline = true',
+        '        vc.canStartPictureInPictureAutomaticallyFromInline = ProPlaybackPrefs.autoPiP',
+        "AVPlayerView.autoPiP",
+    )
+    s = edit_once(
+        s,
+        '    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {\n        context.coordinator.onPiPStart = onPiPStart\n    }',
+        '''    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
+        context.coordinator.onPiPStart = onPiPStart
+        vc.canStartPictureInPictureAutomaticallyFromInline = ProPlaybackPrefs.autoPiP
+    }''',
+        "AVPlayerView.updateAutoPiP",
+    )
+    s = edit_once(
+        s,
+        '        func playerViewControllerDidStartPictureInPicture(_ vc: AVPlayerViewController) {\n            DispatchQueue.main.async { self.onPiPStart() }\n        }',
+        '''        func playerViewControllerDidStartPictureInPicture(_ vc: AVPlayerViewController) {
+            DispatchQueue.main.async {
+                if UIApplication.shared.applicationState == .active {
+                    self.onPiPStart()
+                }
+            }
+        }''',
+        "AVPlayerView.didStartPiP",
     )
 
     # Upgrade VLCModel: configurable buffer, watchdog, retry, backToLive, sync delays, remainingText, safe aspect, layout observer.

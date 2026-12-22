@@ -130,6 +130,11 @@ enum ProPlaybackPrefs {
             ? true
             : UserDefaults.standard.bool(forKey: "pro.autoLandscape")
     }
+    static var autoPiP: Bool {
+        UserDefaults.standard.object(forKey: "pro.autoPiP") == nil
+            ? true
+            : UserDefaults.standard.bool(forKey: "pro.autoPiP")
+    }
 }
 
 // MARK: - Channel monogram & quality helpers
@@ -2343,9 +2348,17 @@ struct ProPlaybackSettings: View {
     @AppStorage("pro.skip") private var skip = 10
     @AppStorage("pro.aspect") private var aspect = 0
     @AppStorage("pro.autoLandscape") private var autoLandscape = true
+    @AppStorage("pro.autoPiP") private var autoPiP = true
 
     var body: some View {
         Form {
+            Section {
+                Toggle(proL("تفعيل PiP مباشرة عند الخروج من التطبيق", "Auto Picture-in-Picture on Exit"), isOn: $autoPiP)
+            } header: {
+                Text(proL("صورة داخل صورة (PiP)", "Picture in Picture"))
+            } footer: {
+                Text(proL("عند التفعيل، تظهر نافذة PiP تلقائياً ويستمر التشغيل فور الخروج لشاشة الآيفون (يستخدم مشغّل Apple للبث المتوافق، مع رجوع تلقائي لـ VLC عند الحاجة).", "When enabled, a floating PiP window starts automatically as soon as you leave the app (uses Apple Player for compatible streams with automatic VLC fallback)."))
+            }
             Section(proL("محرك الفيديو", "Playback engine")) {
                 Picker(proL("المحرك المفضل", "Preferred engine"), selection: $engine) {
                     Text(proL("تلقائي (موصى به)", "Automatic (Recommended)")).tag("auto")
@@ -2376,7 +2389,7 @@ struct ProPlaybackSettings: View {
             }
             Section {
                 Button(proL("استعادة الإعدادات الافتراضية", "Reset playback settings")) {
-                    engine = "auto"; buffer = 1500; hide = 4; skip = 10; aspect = 0; autoLandscape = true
+                    engine = "auto"; buffer = 1500; hide = 4; skip = 10; aspect = 0; autoLandscape = true; autoPiP = true
                 }
             }
         }
@@ -2479,6 +2492,24 @@ private final class ProDownloadDelegate: NSObject, URLSessionDownloadDelegate {
         if ["mp4", "m4v", "mov", "mkv", "avi", "webm", "ts"].contains(ext) { return true }
         let path = url.path.lowercased()
         return path.contains("/movie/") || path.contains("/series/")
+    }
+
+    func isDownloaded(name: String) -> Bool {
+        files.contains { $0.name == name }
+    }
+
+    func episodeDisplayName(_ episode: Episode, series: String) -> String {
+        series.isEmpty ? episode.title : "\(series) S\(episode.season)E\(episode.number)"
+    }
+
+    func startEpisode(_ episode: Episode, series: String) {
+        guard let url = makeURL(episode.url) else {
+            error = proL("رابط الحلقة غير صالح.", "Invalid episode URL.")
+            return
+        }
+        let title = episodeDisplayName(episode, series: series)
+        let req = PlayRequest(title: title, url: url, isLive: false, item: nil, resumeKey: "ep|\(episode.id)", isEpisode: true)
+        start(req)
     }
 
     private func save() {
