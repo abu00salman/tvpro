@@ -64,6 +64,9 @@ def nav(v): js(f'TvProTV.navigate("{v}")'); time.sleep(2.5)
 def open_app(): adb('shell', 'am', 'start', '-n', f'{PKG}/.MainActivity'); time.sleep(5); connect(); until('!!window.TvProTV && !!TvProTV.getLibrary()', 'the interface did not start')
 
 adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
+if KIND == 'tv':  # Play services updates itself after the first boot and kills every app that uses it
+    for p in ('com.android.vending', 'com.google.android.gms'): adb('shell', 'pm', 'disable-user', '--user', '0', p)
+    time.sleep(5)
 adb('install', '-r', f'{ROOT}/android-tv/app/build/outputs/apk/debug/app-debug.apk'); adb('logcat', '-c')
 open_app(); time.sleep(2); shot('1-first-run')
 nav('settings')
