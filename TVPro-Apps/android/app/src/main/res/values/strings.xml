@@ -40,4 +40,5 @@
     <string name="play_missing">This item is no longer available from the provider.</string>
     <string name="play_codec">This device cannot decode this video.</string>
     <string name="play_network">The stream stopped. Check your connection.</string>
+    <string name="choose">Choose a version</string>
 </resources>

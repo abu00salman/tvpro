@@ -62,7 +62,8 @@ find('The provider refused the login. Check the username and password.'); shot('
 tap('Manage source'); tap('Add source'); fill('secret'); tap('Import')
 find('Channel 1'); time.sleep(2); shot('6-live')
 tap('Movies'); find('Film 1 [HD]'); time.sleep(1); shot('7-movies')
-assert not any('4K' in n[0] for n in nodes()), 'quality copies are still listed'
+assert not any('4K' in n[0] for n in nodes()), 'quality copies are listed as separate cards'
+tap('Film 1 [HD]'); find('Film 1 [4K]'); shot('7b-versions'); back(); find('Film 1 [HD]')
 tap('Series'); tap('Show'); find('Show S01E01'); shot('8-episodes'); back(); find('Show')
 tap('Live'); tap('Channel 1')
 find('The provider refused this stream. The subscription may be in use on another device.'); shot('9-stream-refused')

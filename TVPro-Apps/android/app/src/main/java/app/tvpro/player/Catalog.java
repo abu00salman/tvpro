@@ -73,6 +73,7 @@ final class Catalog {
         throw new IOException("Too many redirects");
     }
 
+    /** Equal for copies of one title that differ only in quality or language tags. */
     static String titleKey(String name) {
         String s = TAGS.matcher(name).replaceAll(" ");
         return QUALITY.matcher(s).replaceAll(" ").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
@@ -91,7 +92,7 @@ final class Catalog {
 
     static List<Item> parse(InputStream in, String base) throws IOException {
         List<Item> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>(), titles = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         Map<String, String> pool = new HashMap<>(); // group names repeat thousands of times
         BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8), 1 << 16);
         String name = null, group = "", logo = "";
@@ -138,9 +139,6 @@ final class Catalog {
             } else if (path.contains("/series/")) {
                 out.add(new Item(title, g, url, logo, Kind.SERIES, title, 1, 1));
             } else if (vod) {
-                String key = titleKey(title);
-                // Same title in the same category, listed once per quality: keep the first.
-                if (!key.isEmpty() && !titles.add(key + '|' + g)) continue;
                 out.add(new Item(title, g, url, logo, Kind.MOVIE, null, 0, 0));
             } else {
                 out.add(new Item(title, g, url, logo, Kind.LIVE, null, 0, 0));

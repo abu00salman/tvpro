@@ -23,7 +23,7 @@ public class MainActivity extends ComponentActivity {
     static final String SITE = "https://tv-pro.app/";
 
     /** One card: a channel, a movie, an episode, or a whole show (item == null). */
-    record Tile(String title, String sub, String logo, Item item, String show) {}
+    record Tile(String title, String sub, String logo, Item item, String show, List<Item> copies) {}
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -344,9 +344,10 @@ public class MainActivity extends ComponentActivity {
 
         List<Tile> out = new ArrayList<>();
         Set<String> shows = new HashSet<>();
+        Map<String, List<Item>> films = new HashMap<>();
         for (Item i : items) {
             if (show != null) {
-                if (show.equals(i.show())) out.add(new Tile(i.name(), getString(R.string.episode, i.season(), i.episode()), i.logo(), i, null));
+                if (show.equals(i.show())) out.add(new Tile(i.name(), getString(R.string.episode, i.season(), i.episode()), i.logo(), i, null, null));
                 continue;
             }
             if (kind() != null && i.kind() != kind() || !group.isEmpty() && !group.equals(i.group())) continue;
@@ -354,7 +355,15 @@ public class MainActivity extends ComponentActivity {
             String title = series ? i.show() : i.name();
             if (!query.isEmpty() && !title.toLowerCase(Locale.ROOT).contains(query)) continue;
             if (series && !shows.add(i.show())) continue;
-            Tile t = new Tile(title, i.group(), i.logo(), series ? null : i, series ? i.show() : null);
+            List<Item> copies = null;
+            if (i.kind() == Kind.MOVIE) {
+                // One card per film; its other qualities are offered when it is opened.
+                String k = Catalog.titleKey(title) + '|' + i.group();
+                copies = films.get(k);
+                if (copies != null) { copies.add(i); continue; }
+                films.put(k, copies = new ArrayList<>(List.of(i)));
+            }
+            Tile t = new Tile(title, i.group(), i.logo(), series ? null : i, series ? i.show() : null, copies);
             if (tab != 3 || favorites.contains(key(t))) out.add(t);
         }
         if (show != null) out.sort(Comparator.comparingInt((Tile t) -> t.item().season()).thenComparingInt(t -> t.item().episode()));
@@ -370,9 +379,21 @@ public class MainActivity extends ComponentActivity {
 
     private void select(Tile t) {
         if (t.item() == null) { show = t.show(); render(); return; }
+        if (t.copies() != null) {
+            List<Item> all = t.copies();
+            if (all.size() == 1) { play(all, 0); return; }
+            String[] names = new String[all.size()];
+            for (int i = 0; i < names.length; i++) names[i] = all.get(i).name();
+            new AlertDialog.Builder(this).setTitle(R.string.choose).setItems(names, (d, i) -> play(List.of(all.get(i)), 0)).show();
+            return;
+        }
         List<Item> queue = new ArrayList<>();
         int at = 0;
         for (Tile x : adapter.tiles) if (x.item() != null) { if (x == t) at = queue.size(); queue.add(x.item()); }
+        play(queue, at);
+    }
+
+    private void play(List<Item> queue, int at) {
         PlayerActivity.queue = queue;
         startActivity(new Intent(this, PlayerActivity.class).putExtra("index", at));
     }

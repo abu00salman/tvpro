@@ -25,9 +25,11 @@ public class CatalogTest {
         assertEquals(5, l.get(2).episode());
     }
 
-    @Test public void dropsQualityCopiesButKeepsRemakes() throws IOException {
+    @Test public void matchesQualityCopiesButNotRemakes() throws IOException {
         List<Item> l = parse("#EXTINF:-1,Film (1994) [HD]", "http://p.test/1.mp4", "#EXTINF:-1,Film (1994) [4K]", "http://p.test/2.mp4", "#EXTINF:-1,Film (2019)", "http://p.test/3.mp4");
-        assertEquals(2, l.size());
+        assertEquals(3, l.size());
+        assertEquals(Catalog.titleKey(l.get(0).name()), Catalog.titleKey(l.get(1).name()));
+        assertNotEquals(Catalog.titleKey(l.get(0).name()), Catalog.titleKey(l.get(2).name()));
     }
 
     @Test public void resolvesRelativeAndCleansUrls() throws IOException {
