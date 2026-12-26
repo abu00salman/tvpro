@@ -38,7 +38,7 @@ def connect():
         try:
             adb('forward', 'tcp:9222', f'localabstract:webview_devtools_remote_{pid()}')
             t = json.load(urllib.request.urlopen('http://127.0.0.1:9222/json', timeout=5))
-            ws = websocket.create_connection(t[0]['webSocketDebuggerUrl'], suppress_origin=True, timeout=30); return
+            ws = websocket.create_connection(t[0]['webSocketDebuggerUrl'], suppress_origin=True, timeout=120); return
         except Exception: time.sleep(1.5)
     shot('failure'); sys.exit('The app page never opened')
 def js(code):
@@ -72,7 +72,8 @@ for v in ('live', 'movies', 'series'): nav(v); shot('4-' + v)
 over = js('document.documentElement.scrollWidth-innerWidth'); assert over <= 0, f'the page is {over}px too wide'
 
 playing = "[...document.querySelectorAll('video')].some(v=>v.currentTime>1&&!v.paused&&v.videoWidth>0)"
-nav('movies'); js('TvProTV.openItem(TvProTV.getLibrary().movies[0])'); until(playing, 'the film did not play'); shot('5-film')
+nav('movies'); js('TvProTV.openItem(TvProTV.getLibrary().movies[0])'); time.sleep(3)
+js("[...document.querySelectorAll('#tvDetailOverlay button')].find(b=>/شاهد الآن|Watch|Play/.test(b.textContent)).click()"); until(playing, 'the film did not play'); shot('5-film')
 key(4); assert pid(), 'Back closed the app during playback'
 until("![...document.querySelectorAll('video')].some(v=>!v.paused&&v.currentTime>0)", 'Back did not stop playback', 15)
 nav('live'); js('TvProTV.openItem(TvProTV.getLibrary().channels[0])'); until(playing, 'the channel did not play'); shot('6-channel'); key(4)
