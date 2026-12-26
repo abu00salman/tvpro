@@ -8,3 +8,5 @@ apple/Payload/
 *.jks
 *.p12
 *.mobileprovision
+android/keystore.properties
+*.keystore
