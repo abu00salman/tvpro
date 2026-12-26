@@ -45,7 +45,12 @@ def js(code):
     global n
     n += 1; ws.send(json.dumps({'id': n, 'method': 'Runtime.evaluate', 'params': {'expression': code, 'awaitPromise': True, 'returnByValue': True, 'userGesture': True}}))
     while True:
-        r = json.loads(ws.recv())
+        try: r = json.loads(ws.recv())
+        except Exception as e:
+            shot('failure'); log = adb('logcat', '-d').decode('utf8', 'ignore').splitlines()
+            keep = [l for l in log if re.search(r'tvpro|chromium|lowmemory|lmkd|ANR|FATAL|died|crash', l, re.I)][-60:]
+            print('foreground:', re.findall(r'topResumedActivity.*', adb('shell', 'dumpsys', 'activity', 'activities').decode())[:1], 'pid', pid())
+            print('\n'.join(keep)); sys.exit(f'Failed: the page stopped answering ({type(e).__name__}) at {code[:70]}')
         if r.get('id') == n:
             if 'exceptionDetails' in r['result']: raise RuntimeError(str(r['result']['exceptionDetails'])[:400])
             return r['result']['result'].get('value')
