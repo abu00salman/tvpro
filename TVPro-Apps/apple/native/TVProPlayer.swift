@@ -4,6 +4,114 @@ import MediaPlayer
 import MobileVLCKit
 import UIKit
 
+import MetalKit
+import CoreImage
+
+// Keep AVKit running underneath for HDR, PiP, external routes and missing frames.
+private struct ProLiveUpscale: UIViewRepresentable {
+    let monitor: ProPlaybackMonitor
+    func makeUIView(context: Context) -> ProLiveSurface {
+        let view = ProLiveSurface(frame: .zero, device: MTLCreateSystemDefaultDevice())
+        view.monitor = monitor
+        view.isUserInteractionEnabled = false
+        view.framebufferOnly = false
+        view.alpha = 0
+        view.isPaused = view.device == nil
+        view.preferredFramesPerSecond = 60
+        return view
+    }
+    func updateUIView(_ view: ProLiveSurface, context: Context) { view.monitor = monitor }
+    static func dismantleUIView(_ view: ProLiveSurface, coordinator: ()) {
+        view.isPaused = true
+        view.detach()
+    }
+}
+
+private final class ProLiveSurface: MTKView {
+    weak var monitor: ProPlaybackMonitor?
+    private weak var source: AVPlayerItem?
+    private var output: AVPlayerItemVideoOutput?
+    private lazy var queue = device?.makeCommandQueue()
+    private lazy var renderer = device.map { CIContext(mtlDevice: $0, options: [.cacheIntermediates: false]) }
+    private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
+    private var lastFrame = 0.0
+
+    func detach() {
+        if let output, let source, source.outputs.contains(output) { source.remove(output) }
+        source = nil
+        output = nil
+        alpha = 0
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard window != nil, UIApplication.shared.applicationState == .active,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled,
+              ProcessInfo.processInfo.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue,
+              let player = monitor?.av?.player, !player.isExternalPlaybackActive,
+              player.timeControlStatus == .playing, let item = player.currentItem,
+              item.status == .readyToPlay,
+              let queue, let renderer else {
+            if output != nil { detach() }
+            return
+        }
+        let size = item.presentationSize
+        let target = CGRect(origin: .zero, size: drawableSize)
+        guard size.width > 0, size.height > 0,
+              target.width > size.width, target.height > size.height else {
+            if output != nil { detach() }
+            return
+        }
+        if source !== item {
+            detach()
+            guard !item.asset.hasProtectedContent,
+                  !item.tracks.contains(where: { $0.assetTrack?.hasMediaCharacteristic(.containsHDRVideo) == true }) else { return }
+            let tap = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+            tap.suppressesPlayerRendering = false
+            item.add(tap)
+            source = item
+            output = tap
+        }
+        let now = CACurrentMediaTime()
+        guard let output else { return }
+        let time = output.itemTime(forHostTime: now)
+        guard output.hasNewPixelBuffer(forItemTime: time),
+              let frame = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) else {
+            if now - lastFrame > 0.12 { alpha = 0 }
+            return
+        }
+        // Only explicitly tagged Rec.709 SDR frames may enter the 8-bit surface.
+        guard let transfer = CVBufferCopyAttachment(frame, kCVImageBufferTransferFunctionKey, nil),
+              CFEqual(transfer, kCVImageBufferTransferFunction_ITU_R_709_2),
+              let primaries = CVBufferCopyAttachment(frame, kCVImageBufferColorPrimariesKey, nil),
+              CFEqual(primaries, kCVImageBufferColorPrimaries_ITU_R_709_2),
+              let drawable = currentDrawable, let command = queue.makeCommandBuffer() else {
+            alpha = 0
+            return
+        }
+        let image = CIImage(cvPixelBuffer: frame)
+        let sx = target.width / image.extent.width
+        let sy = target.height / image.extent.height
+        guard min(sx, sy) > 1, abs(image.extent.width / image.extent.height - size.width / size.height) < 0.02 else {
+            alpha = 0
+            return
+        }
+        let mode = monitor?.aspect ?? 0
+        let scale = mode == 2 ? sy : (mode == 1 ? max(sx, sy) : min(sx, sy))
+        let scaled = image.applyingFilter("CILanczosScaleTransform", parameters: [
+            kCIInputScaleKey: scale, kCIInputAspectRatioKey: mode == 2 ? sx / sy : 1
+        ])
+        let centered = scaled.transformed(by: CGAffineTransform(
+            translationX: target.midX - scaled.extent.midX, y: target.midY - scaled.extent.midY))
+        let result = centered.composited(over: CIImage(color: .black)).cropped(to: target)
+        renderer.render(result, to: drawable.texture, commandBuffer: command, bounds: target, colorSpace: rgb)
+        command.present(drawable)
+        command.commit()
+        lastFrame = now
+        alpha = 1
+    }
+}
+
+
 func proL(_ ar: String, _ en: String) -> String { AppLanguage.selected.isArabic ? ar : en }
 
 // MARK: - iOS Now Playing (Dynamic Island / Lock Screen / Control Center playback controls)
@@ -381,6 +489,7 @@ struct TVProPlayerScreen: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage("pro.liveUpscale") private var liveUpscale = false
     @State private var req: PlayRequest
     @State private var engine: Engine
     @State private var showChrome = true
@@ -429,6 +538,12 @@ struct TVProPlayerScreen: View {
                         monitor: monitor
                     )
                     .ignoresSafeArea()
+                    .overlay {
+                        if liveUpscale && req.isLive {
+                            ProLiveUpscale(monitor: monitor)
+                                .allowsHitTesting(false).ignoresSafeArea()
+                        }
+                    }
                 case .vlc(let url):
                     TVProVLCPlayerView(
                         req: req,
@@ -915,6 +1030,10 @@ struct TVProPlayerScreen: View {
     private var pictureTabContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(proL("أبعاد الصورة", "Aspect Ratio")).font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+            if isAV && req.isLive {
+                Toggle(proL("تحسين دقة البث SDR", "Upscale SDR video"), isOn: $liveUpscale)
+                    .font(.subheadline).foregroundStyle(.white)
+            }
             let aspectLabels: [(Int, String)] = isAV
                 ? [(0, proL("احتواء", "Fit")), (1, proL("ملء", "Fill")), (2, proL("تمديد", "Stretch"))]
                 : [(0, proL("احتواء", "Fit")), (1, proL("ملء", "Fill")), (2, proL("تمديد", "Stretch")), (3, "16:9"), (4, "4:3")]
@@ -2342,6 +2461,7 @@ struct ProChannelLogoBadge: View {
 // MARK: - Playback Settings
 
 struct ProPlaybackSettings: View {
+    @AppStorage("pro.liveUpscale") private var liveUpscale = false
     @AppStorage("pro.engine") private var engine = "auto"
     @AppStorage("pro.buffer") private var buffer = 1500
     @AppStorage("pro.hide") private var hide = 4
@@ -2358,6 +2478,13 @@ struct ProPlaybackSettings: View {
                 Text(proL("صورة داخل صورة (PiP)", "Picture in Picture"))
             } footer: {
                 Text(proL("عند التفعيل، تظهر نافذة PiP تلقائياً ويستمر التشغيل فور الخروج لشاشة الآيفون (يستخدم مشغّل Apple للبث المتوافق، مع رجوع تلقائي لـ VLC عند الحاجة).", "When enabled, a floating PiP window starts automatically as soon as you leave the app (uses Apple Player for compatible streams with automatic VLC fallback)."))
+            }
+            Section {
+                Toggle(proL("تحسين دقة القنوات", "Live upscaling"), isOn: $liveUpscale)
+            } header: {
+                Text("Metal · Lanczos")
+            } footer: {
+                Text(proL("يحسّن بث SDR المتوافق عند تكبير الصورة في مشغّل Apple. يبقى HDR على المشغّل الأصلي. يتوقف التحسين عند ارتفاع الحرارة أو تفعيل توفير الطاقة.", "Upscale compatible SDR channels in Apple Player. HDR uses native playback. Enhancement pauses in Low Power Mode or under thermal stress."))
             }
             Section(proL("محرك الفيديو", "Playback engine")) {
                 Picker(proL("المحرك المفضل", "Preferred engine"), selection: $engine) {
@@ -2389,7 +2516,7 @@ struct ProPlaybackSettings: View {
             }
             Section {
                 Button(proL("استعادة الإعدادات الافتراضية", "Reset playback settings")) {
-                    engine = "auto"; buffer = 1500; hide = 4; skip = 10; aspect = 0; autoLandscape = true; autoPiP = true
+                    liveUpscale = false; engine = "auto"; buffer = 1500; hide = 4; skip = 10; aspect = 0; autoLandscape = true; autoPiP = true
                 }
             }
         }
