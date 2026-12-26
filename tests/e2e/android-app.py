@@ -84,11 +84,14 @@ nav('movies'); js('TvProTV.openItem(TvProTV.getLibrary().movies[0])'); time.slee
 js("[...document.querySelectorAll('#tvDetailOverlay button')].find(b=>/شاهد الآن|Watch|Play/.test(b.textContent)).click()"); until(playing, 'the film did not play'); shot('5-film')
 key(4); assert pid(), 'Back closed the app during playback'
 until("![...document.querySelectorAll('video')].some(v=>!v.paused&&v.currentTime>0)", 'Back did not stop playback', 15)
+key(4); assert js("document.getElementById('tvDetailOverlay').hidden || !document.getElementById('tvDetailOverlay').children.length"), 'Back did not close the film page'
 nav('live'); js('TvProTV.openItem(TvProTV.getLibrary().channels[0])'); until(playing, 'the channel did not play'); shot('6-channel'); key(4)
 
 nav('home')
 if KIND == 'tv':
-    js("TvSpatial.ensureFocus()"); a = js("TvSpatial.getCurrent()?.textContent"); key(20); b = js("TvSpatial.getCurrent()?.textContent"); assert a != b, 'the remote does not move the focus'; shot('7-remote')
+    js("TvSpatial.ensureFocus()"); js("window.__was=TvSpatial.getCurrent()"); print('focus:', js("__was&&__was.textContent.trim().slice(0,40)"))
+    key(20); key(20); print('after down:', js("TvSpatial.getCurrent()&&TvSpatial.getCurrent().textContent.trim().slice(0,40)"))
+    assert js("!!TvSpatial.getCurrent()&&TvSpatial.getCurrent()!==window.__was"), 'the remote does not move the focus'; shot('7-remote')
 else:
     adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0'); adb('shell', 'settings', 'put', 'system', 'user_rotation', '1'); time.sleep(4); shot('7-landscape')
     assert js('innerWidth>innerHeight'), 'the app does not rotate'; assert js("TvProTV.getLibrary().source==='real'"), 'rotation reloaded the app'
