@@ -35,7 +35,7 @@ fi
 bash "$SCRIPT_DIR/../scripts/sync-tv-bundles.sh"
 
 "$BT/aapt2" compile --dir "$SCRIPT_DIR/app/src/main/res" -o "$WORK/res.zip"
-sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="6" android:versionName="3.1.1" /' \
+sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="7" android:versionName="3.2.0" /' \
   "$SCRIPT_DIR/app/src/main/AndroidManifest.xml" > "$WORK/AndroidManifest.xml"
 
 "$BT/aapt2" link \
@@ -43,7 +43,7 @@ sed 's/<manifest /<manifest package="app.tvpro.tv" android:versionCode="6" andro
   --manifest "$WORK/AndroidManifest.xml" \
   -A "$SCRIPT_DIR/app/src/main/assets" \
   --min-sdk-version 22 \
-  --target-sdk-version 34 \
+  --target-sdk-version 36 \
   --java "$WORK/gen" \
   -o "$WORK/unsigned.apk" \
   "$WORK/res.zip"
