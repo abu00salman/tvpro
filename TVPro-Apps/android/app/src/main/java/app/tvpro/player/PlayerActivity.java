@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.*;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.ui.PlayerView;
 import app.tvpro.player.Catalog.*;
 import java.util.*;
@@ -91,7 +92,14 @@ public class PlayerActivity extends ComponentActivity {
         if (view == null) return;
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setUserAgent(Catalog.AGENT)
             .setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(15000).setReadTimeoutMs(20000);
-        player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
+        DefaultLoadErrorHandlingPolicy policy = new DefaultLoadErrorHandlingPolicy() {
+            @Override public long getRetryDelayMsFor(LoadErrorInfo info) {
+                for (Throwable t = info.exception; t != null; t = t.getCause())
+                    if (t instanceof HttpDataSource.InvalidResponseCodeException r && r.responseCode >= 400 && r.responseCode < 500) return C.TIME_UNSET; // refused: do not ask again
+                return super.getRetryDelayMsFor(info);
+            }
+        };
+        player = new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)).setLoadErrorHandlingPolicy(policy))
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true).build();
         player.addListener(new Player.Listener() {
