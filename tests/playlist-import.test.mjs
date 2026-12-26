@@ -15,7 +15,7 @@ test('titleDedupKey collapses quality/language tag variants of the same title', 
   assert.notEqual(titleDedupKey('Movie Name'), titleDedupKey('Another Movie'));
 });
 
-test('parseM3U drops repeated movie titles (different quality tags) but keeps the first', () => {
+test('parseM3U keeps every quality of a movie, so no copy the user pays for is lost', () => {
   const m3u = [
     '#EXTM3U',
     '#EXTINF:-1 tvg-logo="logo1.png" group-title="Movies",Big Film [HD]',
@@ -26,10 +26,7 @@ test('parseM3U drops repeated movie titles (different quality tags) but keeps th
     'http://p.test/another.mkv',
   ].join('\n');
   const { movies } = parseM3U(m3u);
-  assert.equal(movies.length, 2);
-  assert.equal(movies[0].name, 'Big Film [HD]');
-  assert.equal(movies[0].url, 'http://p.test/big-film-hd.mp4');
-  assert.equal(movies[1].name, 'Another Film');
+  assert.deepEqual(movies.map((m) => m.name), ['Big Film [HD]', 'Big Film [FHD]', 'Another Film']);
 });
 
 test('parseM3U drops an exact repeated channel (same name+url) but keeps distinct feeds of the same name', () => {
