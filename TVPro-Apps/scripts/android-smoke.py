@@ -48,6 +48,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 adb('install', '-r', f'{ROOT}/android/app/build/outputs/apk/debug/app-debug.apk')
 adb('logcat', '-c')
+adb('shell', 'settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
 start(); find('Try the demo'); shot('1-welcome')
 tap('Try the demo'); find('Big Buck Bunny'); shot('2-demo')
 tap('Big Buck Bunny'); time.sleep(14); shot('3-demo-playing')

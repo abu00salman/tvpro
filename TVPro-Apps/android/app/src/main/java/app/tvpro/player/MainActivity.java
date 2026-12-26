@@ -84,7 +84,7 @@ public class MainActivity extends ComponentActivity {
         t.setFocusable(true);
         t.setClickable(true);
         t.setBackground(shape(primary ? ACC : CARD, false));
-        t.setOnFocusChangeListener((v, f) -> { GradientDrawable d = shape(primary ? ACC : CARD, false); if (f) d.setStroke(dp(3), Color.WHITE); v.setBackground(d); });
+        t.setOnFocusChangeListener((v, f) -> { GradientDrawable d = shape(primary || v.isSelected() ? ACC : CARD, false); if (f) d.setStroke(dp(3), Color.WHITE); v.setBackground(d); });
         t.setOnClickListener(v -> action.run());
         return t;
     }
@@ -183,6 +183,7 @@ public class MainActivity extends ComponentActivity {
         LinearLayout legal = new LinearLayout(this);
         legal.addView(link(R.string.privacy, "privacy.html"));
         legal.addView(link(R.string.terms, "terms.html"));
+        legal.setGravity(Gravity.CENTER);
         empty.addView(legal);
 
         status = text("", 15, MUTED);
@@ -338,7 +339,12 @@ public class MainActivity extends ComponentActivity {
         status.setVisibility(View.GONE);
         back.setEnabled(show != null);
         if (!has) return;
-        for (int i = 0; i < tabs.size(); i++) tabs.get(i).setTextColor(i == tab ? ACC : Color.WHITE);
+        for (int i = 0; i < tabs.size(); i++) {
+            TextView t = tabs.get(i);
+            t.setSelected(i == tab);
+            t.setTextColor(i == tab ? BG : Color.WHITE);
+            t.getOnFocusChangeListener().onFocusChange(t, t.isFocused());
+        }
         groupButton.setVisibility(tab == 3 || show != null ? View.GONE : View.VISIBLE);
         groupButton.setText(group.isEmpty() ? getString(R.string.all_groups) : group);
 
