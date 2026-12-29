@@ -2260,7 +2260,8 @@ struct ProChannelDrawer: View {
 
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.65))
-                TextField(proL("ابحث عن قناة", "Search channels"), text: $query)
+                TextField(proL("ابحث عن قناة", "Search channels"), text: $query,
+                          prompt: Text(proL("ابحث عن قناة", "Search channels")).foregroundColor(.white.opacity(0.85)))
                     .autocorrectionDisabled()
                 if !query.isEmpty {
                     Button { query = "" } label: {
@@ -2270,7 +2271,7 @@ struct ProChannelDrawer: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
             .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.15), lineWidth: 0.75))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.15), lineWidth: 0.75).allowsHitTesting(false))
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -2824,14 +2825,18 @@ struct ProDownloadsView: View {
                         offline = req
                     } label: {
                         HStack(spacing: 12) {
-                            Image(systemName: "play.circle.fill").font(.title2)
+                            Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Color.accentColor)
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(file.name).font(.headline).lineLimit(2)
+                                Text(file.name).font(.headline).lineLimit(2).foregroundStyle(Color.primary)
                                 Text(ByteCountFormatter.string(fromByteCount: file.bytes, countStyle: .file))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Color.secondary)
                             }
+                            Spacer(minLength: 0)
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .swipeActions {
                         Button(role: .destructive) { library.remove(file) } label: {
                             Label(proL("حذف", "Delete"), systemImage: "trash")

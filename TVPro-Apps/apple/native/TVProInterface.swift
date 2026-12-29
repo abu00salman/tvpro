@@ -50,6 +50,8 @@ private struct ProPalette {
     var accent: Color { dark ? Color(red: 0.34, green: 0.86, blue: 0.84) : Color(red: 0.0, green: 0.44, blue: 0.46) }
     var pillActiveBG: Color { dark ? Color.white : Color(red: 0.06, green: 0.10, blue: 0.14) }
     var pillActiveFG: Color { dark ? Color.black : Color.white }
+    var favoriteAccent: Color { dark ? .yellow : Color(red: 0.53, green: 0.34, blue: 0.0) }
+    var success: Color { dark ? .green : Color(red: 0.08, green: 0.46, blue: 0.20) }
 }
 
 // MARK: - Home & Navigation Customization Settings
@@ -152,7 +154,7 @@ private struct ProSeriesDetailView: View {
                     ArtThumb(item: item, fit: false)
                         .frame(width: 112, height: 164)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(item.displayTitle)
@@ -181,7 +183,7 @@ private struct ProSeriesDetailView: View {
                                 .foregroundStyle(store.isFavorite(item) ? Color(red: 1, green: 0.42, blue: 0.52) : palette.text)
                                 .padding(.horizontal, 14).padding(.vertical, 9)
                                 .background(palette.surface, in: Capsule())
-                                .overlay(Capsule().strokeBorder(palette.border))
+                                .overlay(Capsule().strokeBorder(palette.border).allowsHitTesting(false))
                             }.buttonStyle(.plain)
 
                             if downloads.pending != nil {
@@ -196,7 +198,7 @@ private struct ProSeriesDetailView: View {
                                     .foregroundStyle(palette.accent)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
                                     .background(palette.surface, in: Capsule())
-                                    .overlay(Capsule().strokeBorder(palette.border))
+                                    .overlay(Capsule().strokeBorder(palette.border).allowsHitTesting(false))
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -216,7 +218,7 @@ private struct ProSeriesDetailView: View {
                                         .foregroundStyle(active ? palette.pillActiveFG : palette.text)
                                         .padding(.horizontal, 14).padding(.vertical, 8)
                                         .background(active ? palette.pillActiveBG : palette.surface, in: Capsule())
-                                        .overlay(Capsule().strokeBorder(palette.border))
+                                        .overlay(Capsule().strokeBorder(palette.border).allowsHitTesting(false))
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -289,7 +291,7 @@ private struct ProSeriesDetailView: View {
                                             } else if isSaved {
                                                 Image(systemName: "checkmark.circle.fill")
                                                     .font(.title3)
-                                                    .foregroundStyle(.green)
+                                                    .foregroundStyle(palette.success)
                                             } else {
                                                 Image(systemName: "arrow.down.circle")
                                                     .font(.title3)
@@ -312,7 +314,7 @@ private struct ProSeriesDetailView: View {
                         }
                     }
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.border))
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
                 }
             }
             .padding(16)
@@ -472,7 +474,7 @@ struct TVProRootView: View {
                                 .foregroundStyle(palette.text)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .background(palette.surface, in: Capsule())
-                                .overlay(Capsule().strokeBorder(palette.border))
+                                .overlay(Capsule().strokeBorder(palette.border).allowsHitTesting(false))
                         }.buttonStyle(.plain)
                         Spacer()
                         Text(item.displayTitle)
@@ -641,10 +643,10 @@ struct TVProRootView: View {
                 Image(systemName: isDark ? "sun.max.fill" : "moon.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(isDark ? Color.yellow : fg)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
                     .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border).allowsHitTesting(false))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(t(isDark ? "Day mode" : "Night mode"))
@@ -655,10 +657,10 @@ struct TVProRootView: View {
                 Text(ar ? "EN" : "ع")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(fg)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
                     .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border).allowsHitTesting(false))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(t("Language"))
@@ -667,10 +669,10 @@ struct TVProRootView: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(fg)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
                     .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border).allowsHitTesting(false))
             }
             .buttonStyle(.plain)
             .disabled(store.loading || store.sources.isEmpty)
@@ -680,10 +682,10 @@ struct TVProRootView: View {
                 Image(systemName: "gearshape.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(fg)
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
                     .background(onHero ? Color.black.opacity(0.38) : palette.surface, in: Circle())
-                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border))
+                    .overlay(Circle().strokeBorder(onHero ? Color.white.opacity(0.22) : palette.border).allowsHitTesting(false))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(t("Settings"))
@@ -749,7 +751,7 @@ struct TVProRootView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
     }
 
     private var activeDownloadBanner: some View {
@@ -774,8 +776,10 @@ struct TVProRootView: View {
                 }
             }
             .padding(12)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
         }
         .buttonStyle(.plain)
     }
@@ -848,18 +852,37 @@ struct TVProRootView: View {
             .frame(height: 510)
 
             LinearGradient(
-                colors: [
-                    Color.black.opacity(0.68),
-                    .clear,
-                    .clear,
-                    Color.black.opacity(0.58),
-                    palette.background.opacity(0.92),
-                    palette.background
+                stops: isDark ? [
+                    .init(color: Color.black.opacity(0.68), location: 0),
+                    .init(color: .clear, location: 0.20),
+                    .init(color: .clear, location: 0.40),
+                    .init(color: Color.black.opacity(0.58), location: 0.60),
+                    .init(color: palette.background.opacity(0.92), location: 0.80),
+                    .init(color: palette.background, location: 1)
+                ] : [
+                    .init(color: Color.black.opacity(0.72), location: 0),
+                    .init(color: .clear, location: 0.22),
+                    .init(color: .clear, location: 0.42),
+                    .init(color: palette.background.opacity(0.92), location: 0.59),
+                    .init(color: palette.background, location: 0.69),
+                    .init(color: palette.background, location: 1)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+
+            // Keep dark status-bar glyphs readable above bright-mode artwork.
+            if !isDark {
+                LinearGradient(stops: [
+                    .init(color: palette.background, location: 0),
+                    .init(color: palette.background.opacity(0.94), location: 0.62),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+                .frame(height: 62)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+            }
 
             VStack {
                 HStack(spacing: 10) {
@@ -878,10 +901,10 @@ struct TVProRootView: View {
             VStack(spacing: 10) {
                 Text(current.displayTitle)
                     .font(.system(size: 32, weight: .heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(palette.text)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .shadow(color: .black.opacity(0.75), radius: 8, y: 2)
+                    .shadow(color: isDark ? .black.opacity(0.75) : .clear, radius: 8, y: 2)
 
                 HStack(spacing: 6) {
                     Text(current.kind == .live ? (ar ? "بث مباشر" : "Live TV") : current.kind == .movie ? (ar ? "فيلم" : "Movie") : (ar ? "مسلسل" : "Series"))
@@ -893,7 +916,7 @@ struct TVProRootView: View {
                     }
                 }
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.84))
+                .foregroundStyle(palette.secondaryText)
 
                 HStack(spacing: 12) {
                     Button { play(current) } label: {
@@ -902,10 +925,12 @@ struct TVProRootView: View {
                             systemImage: "play.fill"
                         )
                         .font(.headline.weight(.bold))
-                        .foregroundStyle(.black)
+                        .foregroundStyle(palette.pillActiveFG)
                         .padding(.horizontal, 38)
                         .padding(.vertical, 14)
-                        .background(Color.white, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Capsule())
+                        .background(palette.pillActiveBG, in: Capsule())
                         .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
                     }
                     .buttonStyle(.plain)
@@ -913,10 +938,12 @@ struct TVProRootView: View {
                     Button { store.toggleFavorite(current) } label: {
                         Image(systemName: store.isFavorite(current) ? "checkmark" : "plus")
                             .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(palette.text)
                             .frame(width: 50, height: 50)
                             .contentShape(Circle())
-                            .tvProGlassCircle()
+                            .background(palette.surface, in: Circle())
+                            .overlay(Circle().strokeBorder(palette.border).allowsHitTesting(false))
+                            .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(t("Favorites"))
@@ -927,7 +954,7 @@ struct TVProRootView: View {
                     HStack(spacing: 6) {
                         ForEach(0..<count, id: \.self) { idx in
                             Capsule()
-                                .fill(idx == safeIdx ? Color.white : Color.white.opacity(0.34))
+                                .fill(idx == safeIdx ? palette.text : palette.secondaryText.opacity(0.55))
                                 .frame(width: idx == safeIdx ? 18 : 6, height: 6)
                                 .animation(.easeInOut(duration: 0.2), value: safeIdx)
                                 .onTapGesture { withAnimation { heroIndex = idx } }
@@ -988,7 +1015,7 @@ struct TVProRootView: View {
                                 }
                                 .frame(width: 210, height: 120)
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
                             }
                         }
                         .buttonStyle(.plain)
@@ -1073,7 +1100,7 @@ struct TVProRootView: View {
                     Button { store.toggleFavorite(item) } label: {
                         Image(systemName: store.isFavorite(item) ? "star.fill" : "star")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(store.isFavorite(item) ? .yellow : palette.secondaryText)
+                            .foregroundStyle(store.isFavorite(item) ? palette.favoriteAccent : palette.secondaryText)
                             .frame(width: 30, height: 30)
                             .contentShape(Rectangle())
                     }
@@ -1096,7 +1123,7 @@ struct TVProRootView: View {
             }
             .padding(12)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.border))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
         }
         .buttonStyle(.plain)
         .contextMenu {
@@ -1115,7 +1142,7 @@ struct TVProRootView: View {
                         .aspectRatio(item.kind == .live ? 1.42 : 0.67, contentMode: .fit)
                         .background(palette.surface)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
                 }.buttonStyle(.plain)
 
                 Button { store.toggleFavorite(item) } label: {
@@ -1228,7 +1255,7 @@ struct TVProRootView: View {
                         filterPill(
                             title: t("Favorites"),
                             icon: "star.fill",
-                            iconColor: favoriteOnly ? palette.pillActiveFG : .yellow,
+                            iconColor: favoriteOnly ? palette.pillActiveFG : palette.favoriteAccent,
                             active: favoriteOnly
                         )
                     }.buttonStyle(.plain)
@@ -1305,7 +1332,7 @@ struct TVProRootView: View {
     private func inlineSearchBar(placeholder: String, text: Binding<String>) -> some View {
         HStack(spacing: 9) {
             Image(systemName: "magnifyingglass").foregroundStyle(palette.secondaryText)
-            TextField(placeholder, text: text)
+            TextField(placeholder, text: text, prompt: Text(placeholder).foregroundColor(palette.secondaryText))
                 .foregroundStyle(palette.text)
                 .autocorrectionDisabled()
             if !text.wrappedValue.isEmpty {
@@ -1316,7 +1343,7 @@ struct TVProRootView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
         .onChange(of: text.wrappedValue) { _ in visible = 120; filterReady = false }
     }
 
@@ -1354,13 +1381,13 @@ struct TVProRootView: View {
 
                         Button { store.toggleFavorite(item) } label: {
                             Image(systemName: store.isFavorite(item) ? "star.fill" : "star")
-                                .foregroundStyle(store.isFavorite(item) ? .yellow : palette.secondaryText)
+                                .foregroundStyle(store.isFavorite(item) ? palette.favoriteAccent : palette.secondaryText)
                                 .frame(width: 40, height: 40)
                         }.buttonStyle(.plain)
                     }
                     .padding(10)
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
                 }
                 if items.count > limit { loadMoreButton }
             }
@@ -1390,7 +1417,7 @@ struct TVProRootView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .background(active ? palette.pillActiveBG : palette.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(palette.border))
+        .overlay(Capsule().strokeBorder(palette.border).allowsHitTesting(false))
     }
 
     private var loadMoreButton: some View {
@@ -1401,7 +1428,7 @@ struct TVProRootView: View {
                 .padding(13)
                 .frame(maxWidth: .infinity)
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
         }.buttonStyle(.plain)
     }
 
@@ -1444,7 +1471,7 @@ struct TVProRootView: View {
         .frame(maxWidth: .infinity)
         .padding(32)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.border))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
     }
 
     // MARK: - Dedicated Search Tab
@@ -1453,7 +1480,8 @@ struct TVProRootView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(palette.secondaryText)
-                TextField(t("Search channels, movies, series"), text: $query)
+                TextField(t("Search channels, movies, series"), text: $query,
+                          prompt: Text(t("Search channels, movies, series")).foregroundColor(palette.secondaryText))
                     .foregroundStyle(palette.text)
                     .autocorrectionDisabled()
                 if !query.isEmpty {
@@ -1464,7 +1492,7 @@ struct TVProRootView: View {
             }
             .padding(13)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
             .onChange(of: query) { _ in visible = 120 }
 
             if !results.isEmpty {
@@ -1514,8 +1542,10 @@ struct TVProRootView: View {
                     Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
                 }
                 .padding(14)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
             }.buttonStyle(.plain)
 
             Picker(ar ? "المكتبة" : "Library", selection: $viewingFavorites) {
@@ -1692,13 +1722,13 @@ struct TVProRootView: View {
                             Spacer()
                             Text(ar ? "نشط" : "Active")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(palette.success)
                             Button(role: .destructive) {
                                 if let i = store.sources.firstIndex(where: { $0.id == source.id }) {
                                     store.remove(at: IndexSet(integer: i))
                                 }
                             } label: {
-                                Image(systemName: "trash").frame(width: 36, height: 36)
+                                Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.red)
@@ -1717,7 +1747,7 @@ struct TVProRootView: View {
                                 .font(.headline)
                                 .foregroundStyle(.white)
                                 .frame(width: 34, height: 34)
-                                .background(Color.green, in: RoundedRectangle(cornerRadius: 8))
+                                .background(Color(red: 0.08, green: 0.46, blue: 0.20), in: RoundedRectangle(cornerRadius: 8))
                             Text(ar ? "إضافة مصدر جديد" : "Add Source")
                                 .font(.headline)
                                 .foregroundStyle(palette.text)
@@ -1725,10 +1755,12 @@ struct TVProRootView: View {
                             Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
                         }
                         .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
 
                 Button { Task { await store.refresh() } } label: {
                     Label(t("Refresh"), systemImage: "arrow.clockwise")
@@ -1736,8 +1768,10 @@ struct TVProRootView: View {
                         .foregroundStyle(palette.text)
                         .frame(maxWidth: .infinity)
                         .padding(13)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                         .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
                 }
                 .buttonStyle(.plain)
                 .disabled(store.loading)
@@ -1794,7 +1828,10 @@ struct TVProRootView: View {
                             }
                             Spacer()
                             Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
-                        }.padding(14)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
 
                     Divider().padding(.leading, 56)
@@ -1812,7 +1849,10 @@ struct TVProRootView: View {
                             Text(ProPlaybackPrefs.engine == "auto" ? proL("تلقائي", "Auto") : ProPlaybackPrefs.engine.uppercased())
                                 .font(.caption).foregroundStyle(palette.secondaryText)
                             Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
-                        }.padding(14)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
 
                     Divider().padding(.leading, 56)
@@ -1828,11 +1868,14 @@ struct TVProRootView: View {
                                 .foregroundStyle(palette.text)
                             Spacer()
                             Image(systemName: "chevron.forward").foregroundStyle(palette.secondaryText)
-                        }.padding(14)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
                 .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
 
                 Picker(proL("عرض القنوات", "Channel layout"), selection: $channelLayout) {
                     Text(proL("شبكة", "Grid")).tag("grid")
@@ -1873,7 +1916,7 @@ struct TVProRootView: View {
                     .textInputAutocapitalization(.never)
                     .padding(13)
                     .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.border))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.border).allowsHitTesting(false))
 
                 Button(t("Clear artwork cache")) { ArtworkService.shared.clear() }
                     .font(.subheadline.weight(.semibold))

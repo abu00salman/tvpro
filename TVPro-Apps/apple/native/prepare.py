@@ -16,7 +16,7 @@ def edit(p, old, new, count=1):
 # Keep the proven native player and application lifecycle; rebrand only the product.
 project = root / "project.yml"
 build_num = os.environ.get("GITHUB_RUN_NUMBER", "10")
-edit(project, 'MARKETING_VERSION: "1.2"', 'MARKETING_VERSION: "0.6.0"')
+edit(project, 'MARKETING_VERSION: "1.2"', 'MARKETING_VERSION: "0.6.1"')
 edit(project, 'CURRENT_PROJECT_VERSION: "3"', f'CURRENT_PROJECT_VERSION: "{build_num}"')
 edit(project, 'PRODUCT_BUNDLE_IDENTIFIER: com.ramzi.ramtv\n', 'PRODUCT_BUNDLE_IDENTIFIER: app.tvpro.player\n')
 edit(project, 'CFBundleDisplayName: RaM tv', 'CFBundleDisplayName: TV Pro')
@@ -151,4 +151,4 @@ shutil.copyfile(Path(__file__).with_name("TVProCachedImage.swift"), src / "TVPro
 edit(src / "RaMtvApp.swift", "RootView()", "TVProRootView()")
 from patch_smooth import apply as smooth
 smooth(src)
-print("TV Pro native 0.6 target prepared:", src)
+print("TV Pro native 0.6.1 target prepared:", src)
