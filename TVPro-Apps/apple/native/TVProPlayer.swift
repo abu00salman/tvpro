@@ -35,6 +35,7 @@ private final class ProLiveSurface: MTKView {
     private lazy var renderer = device.map { CIContext(mtlDevice: $0, options: [.cacheIntermediates: false]) }
     private let rgb = CGColorSpace(name: CGColorSpace.sRGB)!
     private var lastFrame = 0.0
+    private let renderSlots = DispatchSemaphore(value: 2)
 
     func detach() {
         if let output, let source, source.outputs.contains(output) { source.remove(output) }
@@ -88,6 +89,10 @@ private final class ProLiveSurface: MTKView {
             alpha = 0
             return
         }
+        // Never queue unlimited GPU work when decoding or rendering falls behind.
+        guard renderSlots.wait(timeout: .now()) == .success else { return }
+        var submitted = false
+        defer { if !submitted { renderSlots.signal() } }
         let image = CIImage(cvPixelBuffer: frame)
         let sx = target.width / image.extent.width
         let sy = target.height / image.extent.height
@@ -104,7 +109,10 @@ private final class ProLiveSurface: MTKView {
             translationX: target.midX - scaled.extent.midX, y: target.midY - scaled.extent.midY))
         let result = centered.composited(over: CIImage(color: .black)).cropped(to: target)
         renderer.render(result, to: drawable.texture, commandBuffer: command, bounds: target, colorSpace: rgb)
+        let slots = renderSlots
+        command.addCompletedHandler { _ in slots.signal() }
         command.present(drawable)
+        submitted = true
         command.commit()
         lastFrame = now
         alpha = 1
