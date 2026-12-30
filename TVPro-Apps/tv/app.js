@@ -43,14 +43,14 @@
   $("rewind").onclick=function(){seek(-10);};$("forward").onclick=function(){seek(10);};
   $("back").onclick=closePlayer;$("pause").onclick=function(){try{if(av){if(paused)av.play();else av.pause();paused=!paused;}else if($("video").paused)$("video").play();else $("video").pause();}catch(e){}};
   $("nav").addEventListener("click",function(e){var kind=e.target.getAttribute("data-kind");if(kind){category=kind;limit=60;group="";updateGroups();[].forEach.call($("nav").children,function(b){b.className=b===e.target?"active":"";});render();}});
-  $("search").oninput=function(){clearTimeout(searchTimer);searchTimer=setTimeout(function(){limit=60;render();},180);};$("groups").onchange=function(){group=this.value;limit=60;render();};$("more").onclick=function(){limit+=60;render();};
+  $("search").oninput=function(){clearTimeout(searchTimer);searchTimer=setTimeout(function(){limit=60;render();},180);};$("groups").onchange=function(){group=this.value;limit=60;render();};$("more").onclick=function(){var previous=limit;limit+=60;render();var next=$("list").querySelectorAll("button.name")[previous];if(next)next.focus();};
   document.addEventListener("keydown",function(e){
     var code=e.keyCode,dir={37:[-1,0],38:[0,-1],39:[1,0],40:[0,1]}[code];
     if(code===10009||code===461||code===27){if(current){closePlayer();e.preventDefault();}else if(!$("form").hidden){closeForm();e.preventDefault();}return;}
-    if(current&&(code===10252||code===415||code===19)){ $("pause").click();e.preventDefault();return;}
+    if(current&&(code===10252||code===415||code===19)){if(code===10252||(code===415&& (av?paused:$("video").paused))||(code===19&& !(av?paused:$("video").paused)))$("pause").click();e.preventDefault();return;}
     if(!dir||document.activeElement.tagName==="INPUT"||document.activeElement.tagName==="SELECT")return;
     var scope=current?$("playback"):!$("form").hidden?$("form"):document,target=document.activeElement,rect=target.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2,best=null,score=Infinity;
-    [].forEach.call(scope.querySelectorAll("button,input,select"),function(el){if(el===target||!el.offsetWidth||!el.offsetHeight)return;var r=el.getBoundingClientRect(),dx=r.left+r.width/2-x,dy=r.top+r.height/2-y,forward=dx*dir[0]+dy*dir[1];if(forward<=0)return;var cross=Math.abs(dx*dir[1]+dy*dir[0]),s=forward+cross*3;if(s<score){best=el;score=s;}});
+    [].forEach.call(scope.querySelectorAll("button,input,select"),function(el){if(el===target||el.disabled||!el.offsetWidth||!el.offsetHeight)return;var r=el.getBoundingClientRect(),dx=r.left+r.width/2-x,dy=r.top+r.height/2-y,forward=dx*dir[0]+dy*dir[1];if(forward<=0)return;var cross=Math.abs(dx*dir[1]+dy*dir[0]),s=forward+cross*3;if(s<score){best=el;score=s;}});
     if(best){best.focus();e.preventDefault();}
   });
   if(window.tizen&&tizen.tvinputdevice){try{tizen.tvinputdevice.registerKey("MediaPlayPause");}catch(e){}}
