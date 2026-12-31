@@ -34,12 +34,12 @@
     var v=$("video");v.hidden=false;$("av").hidden=true;
     if(window.webapis&&webapis.avplay){
       try{av=webapis.avplay;v.hidden=true;$("av").hidden=false;av.open(item.url);av.setDisplayRect(0,0,1920,990);av.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");av.setListener({onbufferingcomplete:function(){if(token===playToken)$("error").textContent="";},onerror:function(){if(token===playToken)$("error").textContent="تعذر تشغيل المصدر.";}});
-        av.prepareAsync(function(){if(token===playToken&&current===item&&av){av.play();$("error").textContent="";}},function(){if(token===playToken)$("error").textContent="تعذر تشغيل المصدر.";});return;
+        av.prepareAsync(function(){if(token===playToken&&current===item&&av){try{av.play();$("error").textContent="";}catch(e){$("error").textContent="تعذر بدء التشغيل.";}}},function(){if(token===playToken)$("error").textContent="تعذر تشغيل المصدر.";});return;
       }catch(e){try{if(av)av.close();}catch(ignore){}av=null;v.hidden=false;$("av").hidden=true;}
     }
     v.src=item.url;v.onplaying=function(){$("error").textContent="";};v.onerror=function(){$("error").textContent="تعذر تشغيل الترميز أو المصدر.";};try{var promise=v.play();if(promise&&promise.catch)promise.catch(function(){if(token===playToken)$("error").textContent="اضغط تشغيل للمحاولة.";});}catch(e){}
   }
-  function seek(delta){if(!current||current.kind==="live")return;try{if(av){av.seekTo(Math.max(0,av.getCurrentTime()+delta*1000));}else{var v=$("video");if(isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+delta));}}catch(e){}}
+  function seek(delta){if(!current||current.kind==="live")return;try{if(av){var duration=av.getDuration(),position=Math.max(0,av.getCurrentTime()+delta*1000);if(isFinite(duration)&&duration>0)position=Math.min(duration,position);av.seekTo(position);}else{var v=$("video");if(isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+delta));}}catch(e){}}
   $("rewind").onclick=function(){seek(-10);};$("forward").onclick=function(){seek(10);};
   $("back").onclick=closePlayer;$("pause").onclick=function(){try{if(av){if(paused)av.play();else av.pause();paused=!paused;}else if($("video").paused)$("video").play();else $("video").pause();}catch(e){}};
   $("nav").addEventListener("click",function(e){var kind=e.target.getAttribute("data-kind");if(kind){category=kind;limit=60;group="";updateGroups();[].forEach.call($("nav").children,function(b){b.className=b===e.target?"active":"";});render();}});
