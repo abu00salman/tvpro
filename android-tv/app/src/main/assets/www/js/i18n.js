@@ -19,6 +19,8 @@
       'search.empty': 'لا توجد نتائج', 'search.loading': 'جارٍ البحث…', 'search.error': 'تعذّر البحث، حاول مجددًا',
       'search.prompt': 'ابدأ الكتابة للبحث في القنوات والأفلام والمسلسلات',
       'filter.genre': 'التصنيف', 'filter.year': 'السنة', 'filter.sort': 'الترتيب', 'filter.platform': 'المصدر',
+      'filter.region': 'المنطقة', 'filter.language': 'اللغة', 'filter.quality': 'وسم جودة المصدر',
+      'filter.group': 'مجموعة المزوّد', 'filter.unclassified': 'غير مصنّف',
       'filter.sort.newest': 'الأحدث', 'filter.sort.az': 'أبجديًا', 'filter.all': 'الكل',
       'demo.badge': 'بيانات تجريبية — لا يوجد اشتراك محفوظ على هذا الجهاز',
       'player.quality': 'الجودة', 'player.subtitle': 'الترجمة', 'player.audio': 'الصوت', 'player.sleep': 'مؤقت النوم',
@@ -30,6 +32,9 @@
       'title.back': 'رجوع',
       'guide.now': 'الآن', 'guide.prev': 'السابق', 'guide.next': 'التالي',
       'guide.no_program': 'لا توجد معلومات عن البرنامج', 'guide.select_channel': 'اختر قناة لعرض التفاصيل',
+      'guide.search': 'ابحث باسم القناة أو رقمها', 'guide.loading': 'جارٍ تحميل الدليل…',
+      'guide.unavailable': 'لا تتوفر معلومات دليل لهذه القناة', 'guide.error': 'تعذّر تحميل معلومات الدليل',
+      'guide.retry': 'إعادة المحاولة', 'guide.now_label': 'الآن', 'guide.next_label': 'التالي',
       'guide.all_categories': 'كل القنوات', 'guide.channels_count': 'قناة',
       'live.hide': 'إخفاء القناة', 'live.unhide': 'إظهار القناة', 'live.show_hidden': 'القنوات المخفية',
       'live.back_to_channels': 'رجوع إلى القنوات', 'live.no_hidden': 'لا توجد قنوات مخفية',
@@ -46,6 +51,8 @@
       'search.empty': 'No results', 'search.loading': 'Searching…', 'search.error': 'Search failed, try again',
       'search.prompt': 'Start typing to search movies, series and channels',
       'filter.genre': 'Genre', 'filter.year': 'Year', 'filter.sort': 'Sort', 'filter.platform': 'Source',
+      'filter.region': 'Region', 'filter.language': 'Language', 'filter.quality': 'Source quality tag',
+      'filter.group': 'Provider group', 'filter.unclassified': 'Unclassified',
       'filter.sort.newest': 'Newest', 'filter.sort.az': 'A–Z', 'filter.all': 'All',
       'demo.badge': 'Demo data — no subscription saved on this device',
       'player.quality': 'Quality', 'player.subtitle': 'Subtitles', 'player.audio': 'Audio', 'player.sleep': 'Sleep timer',
@@ -57,6 +64,9 @@
       'title.back': 'Back',
       'guide.now': 'Now', 'guide.prev': 'Previous', 'guide.next': 'Next',
       'guide.no_program': 'No program info available', 'guide.select_channel': 'Select a channel to see details',
+      'guide.search': 'Search by channel name or number', 'guide.loading': 'Loading guide…',
+      'guide.unavailable': 'Guide information is unavailable for this channel', 'guide.error': 'Could not load guide information',
+      'guide.retry': 'Try again', 'guide.now_label': 'Now', 'guide.next_label': 'Next',
       'guide.all_categories': 'All channels', 'guide.channels_count': 'channels',
       'live.hide': 'Hide channel', 'live.unhide': 'Unhide channel', 'live.show_hidden': 'Hidden channels',
       'live.back_to_channels': 'Back to channels', 'live.no_hidden': 'No hidden channels',
@@ -64,7 +74,8 @@
   };
 
   function currentLocale() {
-    const saved = localStorage.getItem('tvpro-v2:locale');
+    let saved = null;
+    try { saved = localStorage.getItem('tvpro-v2:locale'); } catch (_e) {}
     if (saved && STRINGS[saved]) return saved;
     return (document.documentElement.lang || 'ar').toLowerCase().indexOf('en') === 0 ? 'en' : 'ar';
   }

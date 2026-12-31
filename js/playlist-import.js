@@ -43,6 +43,9 @@
       .trim()
       .toLowerCase();
   }
+  function qualityFromName(name) {
+    return /\b(4k|uhd|2160p|fhd|1080p|hd|720p|sd|480p|hevc|h\.?265)\b/i.exec(String(name || ''))?.[1]?.toUpperCase() || '';
+  }
   function resolveUrl(u, origin) {
     if (!u) return undefined;
     try { return new URL(u, origin).toString(); } catch (_e) { return u; }
@@ -81,6 +84,8 @@
       return [{
         kind: 'movie', id: 'm:' + id, name: truncate(e.name || '', 100),
         group: vodCats.get(String(e.category_id || '')) || '', logo: resolveUrl(e.stream_icon || e.cover || e.movie_image, origin),
+        language: e.language || e.audio_language || undefined, region: e.region || e.country || e.country_name || undefined,
+        quality: qualityFromName(e.name),
         year: e.year || undefined, genre: e.genre || undefined, plot: e.plot || undefined,
         rating: e.rating != null && e.rating !== '' ? Number(e.rating) : null,
         addedAt: Number(e.added) ? Number(e.added) * 1000 : Date.now(),
@@ -150,7 +155,7 @@
         // Commas in quoted attributes and movie titles must not truncate the name.
         const separator=line.match(/^#EXTINF:(?:[^,"']|"[^"]*"|'[^']*')*,/i);
         const name=(separator?line.slice(separator[0].length):a['tvg-name']||'').trim();
-        pending={name:name||a['tvg-name']||'',logo:resolveUrl(a['tvg-logo']||a.logo,base),group:a['group-title']||'',number:Number(a['tvg-chno'])||undefined,tvgId:a['tvg-id']||undefined};
+        pending={name:name||a['tvg-name']||'',logo:resolveUrl(a['tvg-logo']||a.logo,base),group:a['group-title']||'',number:Number(a['tvg-chno'])||undefined,tvgId:a['tvg-id']||undefined,language:a['tvg-language']||a.language||undefined,region:a['tvg-country']||a.country||undefined,quality:a.quality||qualityFromName(name)};
         continue;
       }
       if(line.startsWith('#EXTGRP:')&&pending){if(!pending.group)pending.group=line.slice(8).trim();continue;}
@@ -168,7 +173,7 @@
         if(!s.seasonsMap.has(ep.season))s.seasonsMap.set(ep.season,[]);
         s.seasonsMap.get(ep.season).push({season:ep.season,number:ep.episode,title:ep.rest||'Episode '+ep.episode,url});
       }else if(isVod){
-        movies.push({kind:'movie',id:'m3u:m:'+(movies.length+1),...i,name:i.name||'Movie '+(movies.length+1),addedAt:Date.now()-movies.length,url});
+        movies.push({kind:'movie',id:'m3u:m:'+(movies.length+1),...i,name:i.name||'Movie '+(movies.length+1),quality:i.quality||qualityFromName(i.name),addedAt:Date.now()-movies.length,url});
       }else{
         channels.push({kind:'channel',id:'m3u:c:'+(channels.length+1),...i,name:i.name||'Channel '+(channels.length+1),number:i.number||channels.length+1,url});
       }
@@ -213,5 +218,5 @@
       return {type:'m3u-url',secretPlain:{type:'m3u-url',url},...parsePlaylist(await TvproGateway.fetchCatalog(url),url)};
     }
   }
-  global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, parsePlaylist, importM3UUrl, importXtream, xtreamFromM3U, truncate, resolveUrl, titleDedupKey };
+  global.TvproPlaylistImport = { fetchXtreamLibrary, parseM3U, parsePlaylist, importM3UUrl, importXtream, xtreamFromM3U, truncate, resolveUrl, titleDedupKey, qualityFromName };
 })(window);

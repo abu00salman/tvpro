@@ -11,6 +11,7 @@
 
   let currentFocus = null;
   let lastMainFocus = null;
+  let lastMainKey = null;
   let lastRailFocus = null;
   const keyListeners = [];
 
@@ -134,7 +135,10 @@
       lastRailFocus = el;
       setRailExpanded(true);
     } else {
-      if (inMain) lastMainFocus = el;
+      if (inMain) {
+        lastMainFocus = el;
+        lastMainKey = el.getAttribute('data-focus-key') || el.id || null;
+      }
       setRailExpanded(false);
     }
 
@@ -154,6 +158,10 @@
     // Prefer an element inside main content before rail when on base shell
     if (scope.id === 'tvApp') {
       const mainList = focusablesIn(document.getElementById('tvMain'));
+      if (lastMainKey) {
+        const remembered = mainList.find((el) => (el.getAttribute('data-focus-key') || el.id || null) === lastMainKey);
+        if (remembered) return focusEl(remembered);
+      }
       if (mainList.length) return focusEl(mainList[0]);
     }
     return focusEl(list[0]);
@@ -370,6 +378,7 @@
 
   function clearMainMemory() {
     lastMainFocus = null;
+    lastMainKey = null;
   }
 
   global.TvSpatial = {

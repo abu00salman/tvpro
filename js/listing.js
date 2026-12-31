@@ -1,9 +1,8 @@
 /*
  * TV Pro v2 — listing page (movies/series/anime): capsule filters (genre/year/sort/platform)
- * driven by whatever fields actually exist on the loaded items. A real library's items don't
- * currently carry genre/year/platform (the Xtream API/M3U groups only give `group`), so those
- * filters quietly hide themselves when the field is absent instead of showing an empty/fake
- * control — the genre filter falls back to `group` when present.
+ * driven by whatever fields actually exist on the loaded items. Provider groups remain a
+ * separate facet from structured genres; region, language and source-quality facets appear
+ * only when their explicit metadata or source labels are present.
  */
 (function (global) {
   'use strict';
@@ -18,24 +17,34 @@
       TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
       const all = (library[type] || []).slice();
 
-      const categoryFor=i=>i.group||i.genre||'';
-      const genres=uniqueSorted(all.map(categoryFor));
+      const genres=uniqueSorted(all.map(i=>i.genre));
+      const groups=uniqueSorted(all.map(i=>i.group));
       const years = uniqueSorted(all.map((i) => i.year)).sort((a, b) => b - a);
       const platforms = uniqueSorted(all.map((i) => i.platform));
+      const regions = uniqueSorted(all.map((i) => i.region || i.country));
+      const languages = uniqueSorted(all.map((i) => i.language || i.audioLanguage));
+      const qualityFor = (i) => i.quality || /\b(4k|uhd|2160p|fhd|1080p|hd|720p|sd|480p|hevc|h\.?265)\b/i.exec(String(i.name || ''))?.[1]?.toUpperCase() || '';
+      const qualities = uniqueSorted(all.map(qualityFor));
 
       const bar = document.getElementById('filterBar');
       const ar = TvproI18n.currentLocale() === 'ar';
-      function select(id, labelKey, options) {
-        if (!options.length) return null;
+      function select(id, labelKey, options, includeUnclassified) {
+        if (!options.length && !includeUnclassified) return null;
         const wrap = document.createElement('select');
         wrap.className = 'filter-select'; wrap.id = id; wrap.setAttribute('aria-label', TvproI18n.t(labelKey));
         const t = TvproI18n.t;
         wrap.add(new Option(t(labelKey) + ': ' + t('filter.all'), ''));
         options.forEach(o => wrap.add(new Option(String(o), String(o))));
+        const hasUnclassified = includeUnclassified && all.some((item) => !item[id === 'fGenre' ? 'genre' : 'group']);
+        if (hasUnclassified) wrap.add(new Option(t('filter.unclassified'), '__tvpro_unclassified__'));
         bar.appendChild(wrap);
         return wrap;
       }
-      const genreSel = select('fGenre', 'filter.genre', genres);
+      const genreSel = select('fGenre', 'filter.genre', genres, true);
+      const groupSel = select('fGroup', 'filter.group', groups, true);
+      const regionSel = select('fRegion', 'filter.region', regions);
+      const languageSel = select('fLanguage', 'filter.language', languages);
+      const qualitySel = select('fQuality', 'filter.quality', qualities);
       const yearSel = select('fYear', 'filter.year', years);
       const platformSel = select('fPlatform', 'filter.platform', platforms);
       const sortSel = document.createElement('select');
@@ -102,7 +111,11 @@
         const eight = /ثمانية|ثمانيه|thmanyah|thamania|thmany[a-z]*/i;
         if (sportsFilter?.value) items = items.filter(i => { const label = normalize(i.name + ' ' + (i.group || '')); return sportsFilter.value === 'bein' ? bein.test(label) && !/movie|cinema|drama|entertainment|أفلام/.test(label) : sportsFilter.value === 'thmanyah' ? eight.test(label) : bein.test(label) || eight.test(label) || /sport|رياض|كورة|football/.test(label); });
         if (channelSearch?.value.trim()) items = items.filter(i => normalize(i.name).includes(normalize(channelSearch.value.trim())));
-        if (genreSel && genreSel.value) items = items.filter((i) => categoryFor(i) === genreSel.value);
+        if (genreSel?.value) items = items.filter((i) => genreSel.value === '__tvpro_unclassified__' ? !i.genre : i.genre === genreSel.value);
+        if (groupSel?.value) items = items.filter((i) => groupSel.value === '__tvpro_unclassified__' ? !i.group : i.group === groupSel.value);
+        if (regionSel?.value) items = items.filter((i) => (i.region || i.country) === regionSel.value);
+        if (languageSel?.value) items = items.filter((i) => (i.language || i.audioLanguage) === languageSel.value);
+        if (qualitySel?.value) items = items.filter((i) => qualityFor(i) === qualitySel.value);
         if (yearSel && yearSel.value) items = items.filter((i) => String(i.year) === yearSel.value);
         if (platformSel && platformSel.value) items = items.filter((i) => i.platform === platformSel.value);
         items = items.slice().sort((a, b) => sortSel.value === 'az' ? a.name.localeCompare(b.name) : (b.addedAt || 0) - (a.addedAt || 0) || (b.year || 0) - (a.year || 0));
@@ -121,7 +134,7 @@
         } : undefined;
         TvproRows.grid(gridEl, items, open, channelOpts);
       }
-      [genreSel, yearSel, platformSel, sortSel].forEach((el) => el && el.addEventListener('change', apply));
+      [genreSel, groupSel, regionSel, languageSel, qualitySel, yearSel, platformSel, sortSel].forEach((el) => el && el.addEventListener('change', apply));
       apply();
     });
   }

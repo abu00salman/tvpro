@@ -372,7 +372,7 @@
       '  <h2 class="tv-osd-title" data-el="title"></h2>' +
       '  <div class="tv-osd-meta">' +
       (live ? '<span class="tv-live-dot">● ' + tr('بث مباشر', 'LIVE') + '</span>' : '') +
-      '    <span data-el="meta"></span>' +
+      '    <span data-el="meta"></span><span data-el="resolution" hidden></span>' +
       '  </div>' +
       '</div>' +
       '<div style="display:flex;gap:10px;align-items:center">' +
@@ -484,10 +484,13 @@
         q('[data-el="bar"]').style.width = dur ? Math.min(100, (video.currentTime / dur) * 100) + '%' : '0%';
       }
       const w = video.videoWidth, h = video.videoHeight;
-      if (w && h) {
-        q('[data-el="meta"]').textContent = (item.genre || item.group || '') + ' · ' + w + '×' + h + (state.engine ? ' · ' + state.engine : '');
-      }
+      const resolution = q('[data-el="resolution"]');
+      resolution.hidden = !(w && h);
+      resolution.textContent = w && h
+        ? tr('الدقة الفعلية: ', 'Decoded: ') + w + '×' + h + (state.engine ? ' · ' + state.engine : '')
+        : '';
     }
+    ['loadedmetadata', 'resize'].forEach((name) => video.addEventListener(name, syncUi));
 
     function openDrawer() {
       state.drawerOpen = true;
@@ -708,7 +711,7 @@
         const err = s.phase === 'error';
         statusBox.hidden = !(busy || err);
         q('.tv-spinner').hidden = !busy;
-        q('[data-el="st-retry"]').hidden = !err || s.reason === 'demo' || s.reason === 'source';
+        q('[data-el="st-retry"]').hidden = !err || s.reason === 'demo';
         q('[data-el="st-title"]').textContent = err
           ? tr('تعذّر تشغيل البث', 'Unable to Play Stream')
           : s.phase === 'reconnecting'
@@ -775,16 +778,28 @@
         '<div class="tv-dual-pane__hud">' +
         '  <span class="tv-dual-pane__pill" data-el="name"></span>' +
         '  <span class="tv-dual-pane__audio" data-el="audio"></span>' +
+        '  <span class="tv-dual-pane__resolution" data-el="resolution" hidden></span>' +
         '</div>' +
         '<div class="tv-dual-pane__status" data-el="status">' +
         '  <span class="tv-spinner"></span>' +
         '  <strong data-el="st-title"></strong>' +
         '  <small data-el="st-sub" style="color:var(--tv-muted);max-width:300px;line-height:1.4"></small>' +
+        '  <button type="button" class="tv-btn tv-btn--primary" data-el="st-retry" data-focusable="true" hidden>' + tr('إعادة المحاولة', 'Try again') + '</button>' +
         '</div>';
       pane.addEventListener('click', () => {
         setActiveSlot(slot);
         showOsd(false);
       });
+      const video = pane.querySelector('video');
+      const updateResolution = () => {
+        const resolution = pane.querySelector('[data-el="resolution"]');
+        resolution.hidden = !(video.videoWidth && video.videoHeight);
+        resolution.textContent = video.videoWidth && video.videoHeight
+          ? tr('الدقة الفعلية: ', 'Decoded: ') + video.videoWidth + '×' + video.videoHeight
+          : '';
+      };
+      video.addEventListener('loadedmetadata', updateResolution);
+      video.addEventListener('resize', updateResolution);
       stage.appendChild(pane);
       return pane;
     });
@@ -854,6 +869,8 @@
       const spinner = statusBox.querySelector('.tv-spinner');
       const stTitle = statusBox.querySelector('[data-el="st-title"]');
       const stSub = statusBox.querySelector('[data-el="st-sub"]');
+      const retryBtn = statusBox.querySelector('[data-el="st-retry"]');
+      retryBtn.onclick = (event) => { event.stopPropagation(); loadSlot(slot, ch); };
       syncAudioAndHud();
 
       if (!ch) {
@@ -877,12 +894,17 @@
           const err = s.phase === 'error';
           statusBox.hidden = !(busy || err);
           spinner.hidden = !busy;
+          retryBtn.hidden = !err || s.reason === 'demo';
           stTitle.textContent = err
             ? tr('تعذّر تشغيل القناة', 'Stream Error')
             : s.phase === 'reconnecting'
               ? tr('إعادة الاتصال…', 'Reconnecting…')
-              : tr('جارٍ التشغيل…', 'Loading…');
-          stSub.textContent = err ? errorCopy(s.reason) : '';
+              : s.phase === 'buffering'
+                ? tr('جارٍ التخزين المؤقت…', 'Buffering…')
+                : tr('جارٍ التشغيل…', 'Loading…');
+          stSub.textContent = err ? errorCopy(s.reason) : s.converting
+            ? tr('جارٍ تحويل البث إلى صيغة متوافقة…', 'Converting to a compatible stream…')
+            : '';
           syncAudioAndHud();
         },
       });

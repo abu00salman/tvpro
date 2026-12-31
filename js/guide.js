@@ -10,6 +10,15 @@
 
   function decode(s,plain) { return plain?String(s||''):TvproXtream.b64(s); }
   function xmlTimestamp(value){const m=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\s*([+-])(\d{2})(\d{2}))?/.exec(value||'');if(!m)return NaN;const offset=m[7]?(m[7]==='+'?1:-1)*(Number(m[8])*60+Number(m[9])):0;return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6])/1000-offset*60;}
+  function nowNext(programs, now = Date.now() / 1000) {
+    const ordered = (programs || []).filter((p) =>
+      Number.isFinite(Number(p.start_timestamp)) && Number.isFinite(Number(p.stop_timestamp)) &&
+      Number(p.stop_timestamp) > Number(p.start_timestamp))
+      .sort((a, b) => Number(a.start_timestamp) - Number(b.start_timestamp));
+    const current = ordered.find((p) => now >= Number(p.start_timestamp) && now < Number(p.stop_timestamp)) || null;
+    const next = ordered.find((p) => Number(p.start_timestamp) >= (current ? Number(current.stop_timestamp) : now)) || null;
+    return { current, next };
+  }
   async function loadXml(url){
     if(!/^https?:\/\//i.test(url||''))return new Map();
     const r=await TvproGateway.fetchWithFallback(url,{},10000);
@@ -36,7 +45,7 @@
 
   function fmtTime(ts) { return new Date(ts * 1000).toLocaleTimeString(TvproI18n.currentLocale(), { hour: '2-digit', minute: '2-digit' }); }
 
-  global.TvproGuide={xmlTimestamp};
+  global.TvproGuide={xmlTimestamp,nowNext};
   document.addEventListener('DOMContentLoaded', async () => {
     const statusEl = document.getElementById('guideStatus');
     const sidebarEl = document.getElementById('epgSidebar');
@@ -55,12 +64,14 @@
 
     const library = await TvproApp.getLibrary();
     TvproApp.renderDemoBanner(document.getElementById('main'), library.source);
-    if (library.source === 'demo') { statusEl.textContent = ''; return; }
+    if (library.source === 'demo') { statusEl.textContent = TvproI18n.t('guide.unavailable'); return; }
     const ar=TvproI18n.currentLocale()==='ar',tr=(a,b)=>ar?a:b;
     const secret=library.xtream;
     const allChannels=(library.channels||[]).filter(c=>!library.hiddenChannels?.[c.id]).map(c=>({...c,epgRef:TvproCatalog.streamRef(c,secret)})).sort((a,b)=>(Number(a.number)||0)-(Number(b.number)||0));
-    if(!allChannels.length){statusEl.textContent=TvproI18n.t('search.empty');return;}
-    const xmlPromise=library.epgUrl&&allChannels.some(c=>c.tvgId)?loadXml(library.epgUrl).catch(()=>new Map()):Promise.resolve(new Map());
+    if(!allChannels.length){statusEl.textContent=TvproI18n.t('guide.unavailable');return;}
+    const xmlPromise=library.epgUrl&&allChannels.some(c=>c.tvgId)
+      ? loadXml(library.epgUrl).then((programs)=>({programs,failed:false}), (error)=>({programs:new Map(),failed:true,error}))
+      : Promise.resolve({programs:new Map(),failed:false});
     if((!secret||!allChannels.some(c=>c.epgRef))&&!library.epgUrl){
       const notice=document.createElement('div');notice.className='demo-banner';
       const wording=document.createElement('span');wording.textContent=tr('لا توجد بيانات دليل برامج متوافقة مع هذا المصدر. يمكنك تصفح القنوات وتشغيلها، أو إضافة اشتراك Xtream من الإعدادات.','No compatible guide data from this source. You can browse and play channels or add an Xtream subscription in Settings.');
@@ -117,13 +128,19 @@
         previewLogo.textContent=channel.name.slice(0,3);
       }
       previewTitle.textContent = channel.name + (channel.number != null ? ' · #' + channel.number : '');
-      if (program) {
-        const start = Number(program.start_timestamp), stop = Number(program.stop_timestamp);
+      const { current, next } = nowNext(programCache.get(channel.id) || []);
+      const selected = program || current;
+      if (selected) {
+        const start = Number(selected.start_timestamp), stop = Number(selected.stop_timestamp);
         previewMeta.textContent = fmtTime(start) + ' – ' + fmtTime(stop);
-        previewDesc.textContent = decode(program.title,program.plain) || TvproI18n.t('guide.no_program');
+        const nowLabel = current ? TvproI18n.t('guide.now_label') + ': ' + decode(current.title, current.plain) : '';
+        const nextLabel = next ? TvproI18n.t('guide.next_label') + ': ' + decode(next.title, next.plain) : '';
+        previewDesc.textContent = [nowLabel, nextLabel].filter(Boolean).join('\n') || decode(selected.title, selected.plain) || TvproI18n.t('guide.no_program');
       } else {
         previewMeta.textContent = '';
-        previewDesc.textContent = TvproI18n.t('guide.no_program');
+        previewDesc.textContent = programCache.has(channel.id)
+          ? TvproI18n.t('guide.unavailable')
+          : TvproI18n.t('guide.loading');
       }
       previewPlay.onclick = () => TvproApp.openPlayer(channel, library);
     }
@@ -193,16 +210,40 @@
       row._channel = ch;
       row._track = track;
       row._load = () => limiter(async () => {
+        setTrackState(track, TvproI18n.t('guide.loading'));
         try {
           let items=programCache.get(ch.id);
-          if(!items){const xml=await xmlPromise;items=xml.get(ch.tvgId);if(!items&&secret&&ch.epgRef){items=await TvproXtream.getSimpleDataTable(secret,ch.epgRef.id);if(!items.length)items=await TvproXtream.getShortEpg(secret,ch.epgRef.id,10);}items=items||[];}
+          if(!items){
+            const xml=await xmlPromise;
+            items=ch.tvgId ? xml.programs.get(ch.tvgId) : null;
+            if(!items&&secret&&ch.epgRef){items=await TvproXtream.getSimpleDataTable(secret,ch.epgRef.id);if(!items.length)items=await TvproXtream.getShortEpg(secret,ch.epgRef.id,10);}
+            if(!items&&xml.failed&&!secret)throw xml.error;
+            items=items||[];
+          }
           programCache.set(ch.id, items);
           renderProgramsInTrack(row);
+          if (selectedChannel?.id === ch.id) showPreview(ch);
         } catch (_e) {
-          track.innerHTML = '<div class="eyebrow" style="padding:.5rem .75rem;">' + TvproI18n.t('title.not_found') + '</div>';
+          setTrackState(track, TvproI18n.t('guide.error'), () => row._load());
         }
       });
       return row;
+    }
+
+    function setTrackState(track, message, retry) {
+      track.replaceChildren();
+      const label = document.createElement('span');
+      label.className = 'eyebrow';
+      label.textContent = message;
+      track.appendChild(label);
+      if (retry) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'epg-track-retry';
+        button.textContent = TvproI18n.t('guide.retry');
+        button.addEventListener('click', retry);
+        track.appendChild(button);
+      }
     }
 
     function renderProgramsInTrack(row) {
@@ -213,7 +254,7 @@
       const now = Date.now() / 1000;
       const visible = items.filter((it) => Number(it.stop_timestamp) > windowStart && Number(it.start_timestamp) < winEnd);
       track.innerHTML = '';
-      if (!visible.length) { track.innerHTML = '<div class="eyebrow" style="padding:.5rem .75rem;">' + TvproI18n.t('guide.no_program') + '</div>'; return; }
+      if (!visible.length) { setTrackState(track, TvproI18n.t('guide.unavailable')); return; }
       visible.forEach((it) => {
         const start = Number(it.start_timestamp), stop = Number(it.stop_timestamp);
         const live = now >= start && now < stop;
@@ -289,6 +330,16 @@
     let t;
     searchEl.addEventListener('input', () => { clearTimeout(t); t = setTimeout(applyFilter, 150); });
 
-    document.addEventListener('tvpro:locale', () => { renderCategoryButtons(sidebarEl, false); renderCategoryButtons(sidebarMobileEl, true); });
+    document.addEventListener('tvpro:locale', () => {
+      renderCategoryButtons(sidebarEl, false);
+      renderCategoryButtons(sidebarMobileEl, true);
+      searchEl.placeholder = TvproI18n.t('guide.search');
+      searchEl.setAttribute('aria-label', TvproI18n.t('guide.search'));
+      currentRows.forEach((row) => {
+        if (programCache.has(row._channel.id)) renderProgramsInTrack(row);
+      });
+    });
+    searchEl.placeholder = TvproI18n.t('guide.search');
+    searchEl.setAttribute('aria-label', TvproI18n.t('guide.search'));
   });
 })(window);
