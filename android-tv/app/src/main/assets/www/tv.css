@@ -742,6 +742,8 @@ html[data-theme="day"] .tv-kbd__key--action { color: var(--tv-accent); }
 .tv-player-layer.osd-hidden .tv-osd-top, .tv-player-layer.osd-hidden .tv-osd-bottom { opacity: 0; pointer-events: none; }
 .tv-osd-title { margin: 0; font-size: 1.7rem; font-weight: 800; color: #fff; }
 .tv-osd-meta { font-size: 1rem; color: #b6c5db; margin-top: 0.25rem; display: flex; align-items: center; gap: 0.7rem; }
+.tv-osd-meta [data-el="resolution"], .tv-dual-pane__resolution { color: #fff; font-variant-numeric: tabular-nums; direction: ltr; }
+.tv-dual-pane__resolution { padding: 0.3rem 0.6rem; border-radius: 999px; background: rgba(0, 0, 0, 0.7); font-size: 0.8rem; }
 .tv-live-dot { padding: 0.2rem 0.7rem; border-radius: 999px; background: #ff4d5e; color: #fff; font-weight: 800; font-size: 0.85rem; }
 .tv-osd-progress { display: flex; align-items: center; gap: 1rem; direction: ltr; }
 .tv-osd-bar { flex: 1; height: 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
@@ -848,3 +850,9 @@ html[data-theme="day"] .tv-pair-url { color: var(--tv-accent); }
 
 .tv-clock { display: inline-flex; align-items: baseline; gap: 0.35rem; }
 .tv-clock small { font-size: 0.95rem; font-weight: 800; color: var(--tv-muted); }
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .tv-live-layout { height: auto; min-height: 0; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
+  .tv-live-layout > .tv-live-preview { grid-column: 1 / -1; }
+  .tv-live-layout > .tv-panel { min-height: min(42vh, 24rem); }
+}

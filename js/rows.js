@@ -142,6 +142,9 @@
     if (!isChannel) {
       if (item.year) metaParts.push(item.year);
       if (item.genre || item.group) metaParts.push(item.genre || item.group);
+      if (item.region || item.country) metaParts.push(item.region || item.country);
+      if (item.language || item.audioLanguage) metaParts.push(item.language || item.audioLanguage);
+      if (item.quality) metaParts.push((global.TvproI18n ? global.TvproI18n.t('filter.quality') : 'Source quality tag') + ': ' + item.quality);
       if (Number(item.rating) > 0) metaParts.push('★ ' + item.rating);
     }
     if (metaParts.length) {

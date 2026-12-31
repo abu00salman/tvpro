@@ -5,10 +5,12 @@
   document.addEventListener('DOMContentLoaded',async()=>{
     const params=new URLSearchParams(location.search),kind=params.get('kind'),id=params.get('id');
     const t=TvproI18n.t,ar=TvproI18n.currentLocale()==='ar',tr=(a,e)=>ar?a:e;
-    const root=document.getElementById('titleRoot'),library=await TvproApp.getLibrary();
+    const root=document.getElementById('titleRoot');
+    root.textContent=t('title.loading');root.setAttribute('aria-busy','true');
+    const library=await TvproApp.getLibrary();
     TvproApp.renderDemoBanner(document.getElementById('main'),library.source);
     const item=kind&&id?TvproApp.resolveItem(library,kind,id):null;
-    if(!item){root.textContent=t('title.not_found');return;}
+    if(!item){root.textContent=t('title.not_found');root.removeAttribute('aria-busy');return;}
     document.title=item.name+' — TV Pro';
     const isSeries=kind==='series'||kind==='anime';
     const isXtream=library.source==='real'&&library.secret?.type==='xtream';
@@ -49,7 +51,7 @@
     function paintMeta(){
       meta.replaceChildren();
       [Number(item.rating)>0?'★ '+item.rating:null,detail.year,detail.genre,fmtDuration(detail.duration)].filter(Boolean).forEach(v=>{const s=document.createElement('span');s.textContent=v;meta.append(s);});
-      plot.textContent=detail.plot||t('title.synopsis_missing');
+      plot.textContent=detail.plot||t('title.loading');
     }
     paintMeta();body.append(h1,meta,plot);
     const actions=document.createElement('div');actions.className='title-hero__actions';
@@ -128,5 +130,7 @@
         if(extra){if(!detail.plot)detail.plot=extra.plot;if(!detail.year)detail.year=extra.year;if(!detail.backdrop)detail.backdrop=extra.backdrop;if(!item.logo&&extra.poster){item.logo=extra.poster;paintImage();}if(!Number(item.rating)&&extra.rating)item.rating=extra.rating;paintMeta();}
       }
     }catch(_){}
+    if (!detail.plot) plot.textContent=t('title.synopsis_missing');
+    root.removeAttribute('aria-busy');
   });
 })(window);

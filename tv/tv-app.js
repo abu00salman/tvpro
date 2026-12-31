@@ -37,6 +37,8 @@
 
   let library = null;
   let currentView = 'home';
+  const viewHistory = [];
+  const viewFocusKeys = new Map();
   let myLibTab = 'favorites';
   let platform = 'web';
   let dualSlots = [null, null];
@@ -226,7 +228,7 @@
     const el = document.getElementById('tvHints');
     if (!el) return;
     el.replaceChildren();
-    list.forEach(([key, label, dot]) => {
+    [...list, ['BACK', tr('رجوع', 'Back')]].forEach(([key, label, dot]) => {
       const span = document.createElement('span'); span.className = 'tv-hint-item';
       if (dot) { span.innerHTML = '<span class="tv-hint-dot tv-hint-dot--' + dot + '"></span><span></span>'; span.lastChild.textContent = label; }
       else { span.innerHTML = '<span class="tv-hint-key"></span><span></span>'; span.firstChild.textContent = key; span.lastChild.textContent = label; }
@@ -349,6 +351,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.setAttribute('data-focusable', 'true');
+    btn.setAttribute('data-focus-key', item.kind + ':' + item.id);
 
     if (o.wide) {
       btn.className = 'tv-card tv-card--wide';
@@ -378,7 +381,7 @@
       const fav = isFavorite(item);
       btn.innerHTML =
         '<div class="tv-ch-card-top">' +
-        (qual ? '<span class="tv-quality-pill">' + qual + '</span>' : (item.number != null ? '<span class="tv-quality-pill">#' + item.number + '</span>' : '<span></span>')) +
+        (qual ? '<span class="tv-quality-pill" aria-label="' + tr('وسم جودة المصدر: ', 'Source quality tag: ') + qual + '">' + tr('وسم ', 'Tag ') + qual + '</span>' : (item.number != null ? '<span class="tv-quality-pill">#' + item.number + '</span>' : '<span></span>')) +
         '<span class="tv-ch-card-star' + (fav ? ' is-fav' : '') + '">' + (fav ? '★' : '☆') + '</span>' +
         '</div>' +
         '<div class="tv-ch-logo-frame"></div>' +
@@ -760,6 +763,7 @@
       chPanel.querySelector('#tvLCnt').textContent = String(items.length);
       items.slice(0, 80).forEach((ch) => {
         const row = document.createElement('button'); row.type = 'button'; row.className = 'tv-ch-row' + (selectedCh && selectedCh.id === ch.id ? ' is-selected' : ''); row.setAttribute('data-focusable', 'true');
+        row.setAttribute('data-focus-key', 'channel:' + ch.id);
         row.innerHTML = '<span class="tv-ch-row__num">' + (ch.number != null ? '#' + ch.number : '') + '</span><span class="tv-ch-row__logo"></span><span class="tv-ch-row__info"><div class="tv-ch-row__name" dir="auto"></div><div class="tv-ch-row__epg"></div></span>' + (isFavorite(ch) ? '<span class="tv-ch-row__heart">★</span>' : '');
         row.querySelector('.tv-ch-row__name').textContent = ch.name; row.querySelector('.tv-ch-row__epg').textContent = ch.genre || ch.group || '';
         paintLogo(row.querySelector('.tv-ch-row__logo'), ch.logo, ch.name);
@@ -1369,16 +1373,21 @@
   /* ========================================================================
      NAVIGATION, EXIT, DIGITS & BOOTSTRAP
      ======================================================================== */
-  function navigate(view) {
+  function navigate(view, opts) {
+    opts = opts || {};
     if (view === 'favorites') view = 'mylibrary';
     if (view === 'library') view = 'movies';
+    const focused = global.TvSpatial?.getCurrent();
+    const focusKey = focused && (focused.getAttribute('data-focus-key') || focused.id);
+    if (focusKey) viewFocusKeys.set(currentView, focusKey);
+    if (view !== currentView && !opts.fromHistory) viewHistory.push(currentView);
     stopLivePreview();
     currentView = view;
     document.querySelectorAll('#tvRail .tv-nav-item').forEach((el) => {
       el.classList.toggle('is-active', el.getAttribute('data-nav') === view);
     });
     global.TvSpatial.clearMainMemory();
-    renderView(view);
+    renderView(view, { focusKey: opts.focusKey || viewFocusKeys.get(view) });
   }
 
   async function renderView(view, opts) {
@@ -1399,7 +1408,8 @@
 
     if (opts && opts.preserveScroll) main.scrollTop = savedScroll;
     const preferred = opts && opts.focusKey
-      ? main.querySelector('[data-setting-key="' + opts.focusKey + '"]')
+      ? Array.from(main.querySelectorAll('[data-focus-key], [id], [data-setting-key]')).find((el) =>
+        (el.getAttribute('data-focus-key') || el.id || el.getAttribute('data-setting-key')) === opts.focusKey)
       : null;
     const first = preferred || main.querySelector('[data-focusable="true"]');
     if (first) global.TvSpatial.focus(first, { scroll: false });
@@ -1517,7 +1527,16 @@
       if (action === 'search') { navigate('search'); return true; }
       if (action === 'guide') { navigate('guide'); return true; }
       if (action === 'yellow') { navigate('dual'); return true; }
-      if (action === 'back') { if (currentView !== 'home') { navigate('home'); return true; } openExitModal(); return true; }
+      if (action === 'back') {
+        if (viewHistory.length) {
+          const previous = viewHistory.pop();
+          navigate(previous, { fromHistory: true, focusKey: viewFocusKeys.get(previous) });
+          return true;
+        }
+        if (currentView !== 'home') { navigate('home', { fromHistory: true, focusKey: viewFocusKeys.get('home') }); return true; }
+        openExitModal();
+        return true;
+      }
       return false;
     });
 
