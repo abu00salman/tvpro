@@ -23,7 +23,7 @@
     xhr.open("GET",url,true);xhr.timeout=120000;
     xhr.onprogress=function(e){if(e.loaded>64*1024*1024){xhr.abort();fail();}};
     xhr.onerror=fail;xhr.ontimeout=fail;
-    xhr.onload=function(){importing=false;if(xhr.status<200||xhr.status>=300){fail();return;}try{items=Catalog.parse(xhr.responseText,url);limit=60;group="";updateGroups();render();try{localStorage.setItem("tvpro.catalog",JSON.stringify(items));}catch(e){$("status").textContent+=" · القائمة كبيرة، قد تحتاج إعادة الاستيراد عند إعادة تشغيل التطبيق.";}}catch(e){$("status").textContent="تعذر قراءة القائمة.";}};try{xhr.send();}catch(e){fail();}
+    xhr.onload=function(){importing=false;if(xhr.status<200||xhr.status>=300){fail();return;}try{var parsed=Catalog.parse(xhr.responseText,url);if(!Array.isArray(parsed)||!parsed.length)throw Error("Empty catalog");items=parsed;limit=60;group="";updateGroups();render();try{localStorage.setItem("tvpro.catalog",JSON.stringify(items));}catch(e){$("status").textContent+=" · القائمة كبيرة، قد تحتاج إعادة الاستيراد عند إعادة تشغيل التطبيق.";}}catch(e){$("status").textContent="تعذر قراءة القائمة.";}};try{xhr.send();}catch(e){fail();}
   };
   function closePlayer(){
     ++playToken;if(av){try{av.stop();}catch(e){}try{av.close();}catch(e){}av=null;}
@@ -37,7 +37,7 @@
         av.prepareAsync(function(){if(token===playToken&&current===item&&av){try{av.play();$("error").textContent="";}catch(e){$("error").textContent="تعذر بدء التشغيل.";}}},function(){if(token===playToken)$("error").textContent="تعذر تشغيل المصدر.";});return;
       }catch(e){try{if(av)av.close();}catch(ignore){}av=null;v.hidden=false;$("av").hidden=true;}
     }
-    v.src=item.url;v.onplaying=function(){$("error").textContent="";};v.onerror=function(){$("error").textContent="تعذر تشغيل الترميز أو المصدر.";};try{var promise=v.play();if(promise&&promise.catch)promise.catch(function(){if(token===playToken)$("error").textContent="اضغط تشغيل للمحاولة.";});}catch(e){}
+    v.src=item.url;v.onplaying=function(){if(token===playToken)$("error").textContent="";};v.onerror=function(){if(token===playToken)$("error").textContent="تعذر تشغيل الترميز أو المصدر.";};try{var promise=v.play();if(promise&&promise.catch)promise.catch(function(){if(token===playToken)$("error").textContent="اضغط تشغيل للمحاولة.";});}catch(e){}
   }
   function seek(delta){if(!current||current.kind==="live")return;try{if(av){var duration=av.getDuration(),position=Math.max(0,av.getCurrentTime()+delta*1000);if(isFinite(duration)&&duration>0)position=Math.min(duration,position);av.seekTo(position);}else{var v=$("video");if(isFinite(v.duration))v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+delta));}}catch(e){}}
   $("rewind").onclick=function(){seek(-10);};$("forward").onclick=function(){seek(10);};
